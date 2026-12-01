@@ -216,6 +216,7 @@ function ChatComponent({
       readOnly,
       skillCommands,
       onSuggestionClick: handleSuggestionClick,
+      onFollowUpPick: (text: string) => handleSuggestionClick(text),
       queuedMessageCount: messageQueue.length,
       onStopGeneration: stopGeneration,
       onResolveApproval: resolveApproval,

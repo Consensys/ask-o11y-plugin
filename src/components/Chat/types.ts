@@ -138,6 +138,8 @@ export interface ChatInterfaceProps {
   rightSlot?: React.ReactNode;
   readOnly?: boolean;
   onSuggestionClick?: (message: string, skill?: string) => void;
+  /** Fill the composer with a follow-up suggestion; does not send it. */
+  onFollowUpPick?: (text: string) => void;
   /** Pickable skills offered as /name slash commands in the chat input. */
   skillCommands?: SkillCommand[];
   queuedMessageCount: number;

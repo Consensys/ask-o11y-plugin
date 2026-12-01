@@ -29,6 +29,7 @@ function useChatInterface(model: ChatInterfaceScene): ChatInterfaceProps {
     rightSlot: state.rightSlot,
     readOnly: state.readOnly,
     onSuggestionClick: state.onSuggestionClick,
+    onFollowUpPick: state.onFollowUpPick,
     skillCommands: state.skillCommands,
     queuedMessageCount: state.queuedMessageCount,
     onStopGeneration: state.onStopGeneration,
@@ -65,6 +66,7 @@ function ChatInterfaceRenderer({ model }: SceneComponentProps<ChatInterfaceScene
     rightSlot,
     readOnly,
     onSuggestionClick,
+    onFollowUpPick,
     skillCommands,
     queuedMessageCount,
     onStopGeneration,
@@ -107,6 +109,7 @@ function ChatInterfaceRenderer({ model }: SceneComponentProps<ChatInterfaceScene
                   isGenerating={isGenerating}
                   onResolveApproval={onResolveApproval}
                   onRetry={onRetry}
+                  onFollowUpPick={onFollowUpPick}
                 />
                 <div ref={bottomSpacerRef} className="h-16" style={{ scrollMarginBottom: '100px' }} />
               </div>

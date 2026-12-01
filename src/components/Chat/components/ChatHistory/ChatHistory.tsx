@@ -12,6 +12,7 @@ interface ChatHistoryProps {
     approvalScope?: 'once' | 'always'
   ) => Promise<void>;
   onRetry?: () => void;
+  onFollowUpPick?: (text: string) => void;
 }
 
 export const ChatHistory: React.FC<ChatHistoryProps> = ({
@@ -19,6 +20,7 @@ export const ChatHistory: React.FC<ChatHistoryProps> = ({
   isGenerating,
   onResolveApproval,
   onRetry,
+  onFollowUpPick,
 }) => (
   <div>
     {chatHistory.map((message, index) => (
@@ -29,6 +31,7 @@ export const ChatHistory: React.FC<ChatHistoryProps> = ({
         isLastMessage={index === chatHistory.length - 1}
         onResolveApproval={onResolveApproval}
         onRetry={onRetry}
+        onFollowUpPick={onFollowUpPick}
       />
     ))}
   </div>
