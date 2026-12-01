@@ -37,7 +37,9 @@ test.describe('Runtime settings', () => {
     await openSettingsTab(page, 'agent-runtime');
 
     const maxTokensInput = page.getByLabel('Max Total Tokens');
-    await maxTokensInput.fill('75000');
+    // The first test already saved 75000, so use a different value to make the
+    // section dirty and enable its Save control.
+    await maxTokensInput.fill('80000');
 
     const saveButton = page.getByRole('button', { name: /Save changes/i });
     await expect(saveButton).toBeEnabled();
