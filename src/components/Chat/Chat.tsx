@@ -44,6 +44,8 @@ interface ChatProps {
   initialSkill?: string;
   sessionIdFromUrl: string | null;
   onSessionIdChange: (sessionId: string | null) => void;
+  /** Context attached by a Grafana handoff, added to the first message sent. */
+  contextPrefix?: string;
 }
 
 function ChatComponent({
@@ -55,6 +57,7 @@ function ChatComponent({
   initialSkill,
   sessionIdFromUrl,
   onSessionIdChange,
+  contextPrefix,
 }: ChatProps): React.ReactElement | null {
   const theme = useTheme2();
   const allowEmbedding = useEmbeddingAllowed();
@@ -64,6 +67,11 @@ function ChatComponent({
   const [mode, setMode] = useState<ChatMode>('chat');
   const [effort, setEffort] = useState<ChatEffort>('fast');
   const [attachments, setAttachments] = useState<ContextAttachment[]>([]);
+  const [pendingContextPrefix, setPendingContextPrefix] = useState<string | undefined>(contextPrefix);
+
+  useEffect(() => {
+    setPendingContextPrefix(contextPrefix);
+  }, [contextPrefix]);
 
   const kioskModeEnabled = pluginSettings?.kioskModeEnabled ?? true;
   const chatPanelPosition = pluginSettings?.chatPanelPosition || 'right';
@@ -170,10 +178,14 @@ function ChatComponent({
   const sendWithComposer = useCallback(() => {
     const contextHint =
       attachments.length > 0 ? `Context: ${attachments.map((attachment) => attachment.label).join(', ')}` : '';
-    const text = contextHint ? `${currentInput}${currentInput.trim() ? '\n\n' : ''}${contextHint}` : currentInput;
+    const hint = [contextHint, pendingContextPrefix].filter(Boolean).join(' · ');
+    const text = hint ? `${currentInput}${currentInput.trim() ? '\n\n' : ''}${hint}` : currentInput;
     setAttachments([]);
+    setPendingContextPrefix(undefined);
+    // Appended, not prepended: a leading /skill command must stay first so the
+    // existing slash parsing keeps working.
     void sendMessage(text, runOverrides.skill);
-  }, [attachments, currentInput, runOverrides.skill, sendMessage]);
+  }, [attachments, currentInput, pendingContextPrefix, runOverrides.skill, sendMessage]);
 
   const handleComposerKeyPress = useCallback(
     (event: React.KeyboardEvent) => {
