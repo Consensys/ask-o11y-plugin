@@ -1,7 +1,183 @@
 /**
  * Unit tests for SessionSidebar utilities and helpers
- * The component tests are deferred to E2E tests due to complex mocking requirements
  */
+
+import React from 'react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { groupSessions } from './sessionGroups';
+import { SessionSidebar } from './SessionSidebar';
+import type { SessionMetadata, UseSessionManagerReturn } from '../../hooks/useSessionManager';
+
+jest.mock('../../../../services/backendSessionClient', () => ({
+  getSession: jest.fn().mockResolvedValue({}),
+  getSessionStats: jest.fn().mockResolvedValue({
+    sessionId: 's',
+    runCount: 0,
+    totalIterations: 0,
+    toolCallCount: 0,
+    promptTokens: 0,
+    completionTokens: 0,
+    totalTokens: 0,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  }),
+}));
+
+jest.mock('../../../../services/sessionShare', () => ({
+  sessionShareService: { getSessionShares: jest.fn().mockResolvedValue([]) },
+}));
+
+jest.mock('../ShareDialog/ShareDialog', () => ({
+  ShareDialog: () => null,
+}));
+
+jest.mock('@grafana/ui', () => ({
+  useTheme2: () => ({
+    isDark: false,
+    colors: {
+      background: { primary: '#fff', secondary: '#f5f5f5', canvas: '#fafafa' },
+      text: { primary: '#000', secondary: '#666' },
+      border: { weak: '#ddd' },
+      primary: { main: '#7c3aed' },
+      error: { main: '#e02f44' },
+    },
+    spacing: (factor: number) => `${factor * 8}px`,
+  }),
+  Icon: ({ name }: { name: string }) => <span data-icon={name} />,
+  ConfirmModal: () => null,
+  Alert: ({ title, children }: { title?: string; children?: React.ReactNode }) => (
+    <div role="alert">
+      {title}
+      {children}
+    </div>
+  ),
+  Spinner: () => null,
+  Portal: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+}));
+
+const NOW = new Date('2026-06-15T12:00:00.000Z');
+
+function session(overrides: Partial<SessionMetadata> & { id: string }): SessionMetadata {
+  return {
+    title: `Session ${overrides.id}`,
+    createdAt: '2026-06-15T10:00:00.000Z',
+    updatedAt: '2026-06-15T10:00:00.000Z',
+    messageCount: 2,
+    ...overrides,
+  };
+}
+
+describe('groupSessions', () => {
+  it('groups by age, hoists pinned, and hides archived', () => {
+    const pinnedSession = session({ id: 'p', pinned: true, updatedAt: '2026-06-01T10:00:00.000Z' });
+    const recent = session({ id: 'r', updatedAt: '2026-06-15T09:00:00.000Z' });
+    const old = session({ id: 'o', updatedAt: '2026-05-01T09:00:00.000Z' });
+    const archivedSession = session({ id: 'a', archived: true, updatedAt: '2026-06-15T09:30:00.000Z' });
+
+    const groups = groupSessions([pinnedSession, recent, old, archivedSession], NOW);
+
+    expect(groups.map((g) => g.id)).toEqual(['pinned', 'today', 'older']);
+    expect(groups.flatMap((g) => g.sessions).some((s) => s.archived)).toBe(false);
+  });
+
+  it('puts the previous seven days under their own group', () => {
+    const groups = groupSessions(
+      [
+        session({ id: 't', updatedAt: '2026-06-15T09:00:00.000Z' }),
+        session({ id: 'w', updatedAt: '2026-06-11T09:00:00.000Z' }),
+        session({ id: 'o', updatedAt: '2026-05-01T09:00:00.000Z' }),
+      ],
+      NOW
+    );
+
+    expect(groups.map((g) => [g.id, g.sessions.map((s) => s.id)])).toEqual([
+      ['today', ['t']],
+      ['week', ['w']],
+      ['older', ['o']],
+    ]);
+  });
+});
+
+function buildManager(initial: SessionMetadata[]) {
+  const manager = {
+    currentSessionId: null,
+    sessions: initial,
+    setCurrentSessionIdDirect: jest.fn(),
+    createNewSession: jest.fn(),
+    loadSession: jest.fn().mockResolvedValue(undefined),
+    deleteSession: jest.fn().mockResolvedValue(undefined),
+    deleteAllSessions: jest.fn().mockResolvedValue(undefined),
+    refreshSessions: jest.fn().mockResolvedValue(initial),
+    pinSession: jest.fn().mockResolvedValue(undefined),
+    renameSession: jest.fn().mockResolvedValue(undefined),
+    archiveSession: jest.fn().mockResolvedValue(undefined),
+  };
+  return manager as unknown as UseSessionManagerReturn & typeof manager;
+}
+
+function Harness({ initial }: { initial: SessionMetadata[] }) {
+  const [sessions, setSessions] = React.useState(initial);
+  const manager = buildManager(sessions);
+  manager.sessions = sessions;
+  manager.refreshSessions = jest.fn(async () => sessions);
+  manager.pinSession = jest.fn(async (id: string, pinned: boolean) => {
+    setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, pinned } : s)));
+  });
+  manager.renameSession = jest.fn(async (id: string, title: string) => {
+    setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, title } : s)));
+  });
+  manager.archiveSession = jest.fn(async (id: string, archived: boolean) => {
+    setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, archived } : s)));
+  });
+  return <SessionSidebar sessionManager={manager} currentSessionId={null} isOpen onClose={() => {}} docked />;
+}
+
+describe('SessionSidebar row actions', () => {
+  it('pins a session and moves it under the Pinned group', async () => {
+    render(<Harness initial={[session({ id: 's1', title: 'First', updatedAt: '2026-06-15T09:00:00.000Z' })]} />);
+
+    fireEvent.click(await screen.findByTestId('session-menu-button'));
+    fireEvent.click(screen.getByTestId('session-pin-action'));
+
+    const pinnedGroup = await screen.findByTestId('session-group-pinned');
+    expect(within(pinnedGroup).getByText('First')).toBeInTheDocument();
+  });
+
+  it('renames a session on Enter and cancels on Escape', async () => {
+    render(<Harness initial={[session({ id: 's1', title: 'First' })]} />);
+
+    fireEvent.click(await screen.findByTestId('session-menu-button'));
+    fireEvent.click(screen.getByTestId('session-rename-action'));
+    const input = screen.getByTestId('session-rename-input');
+    fireEvent.change(input, { target: { value: 'Renamed' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(await screen.findByText('Renamed')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('session-menu-button'));
+    fireEvent.click(screen.getByTestId('session-rename-action'));
+    const again = screen.getByTestId('session-rename-input');
+    fireEvent.change(again, { target: { value: 'Discarded' } });
+    fireEvent.keyDown(again, { key: 'Escape' });
+
+    expect(screen.queryByText('Discarded')).not.toBeInTheDocument();
+    expect(screen.getByText('Renamed')).toBeInTheDocument();
+  });
+
+  it('archives a session out of the default view and restores it from the footer switch', async () => {
+    render(<Harness initial={[session({ id: 's1', title: 'First' })]} />);
+
+    fireEvent.click(await screen.findByTestId('session-menu-button'));
+    fireEvent.click(screen.getByTestId('session-archive-action'));
+
+    expect(screen.queryByText('First')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('session-show-archived'));
+
+    expect(screen.getByText('First')).toBeInTheDocument();
+    expect(screen.getByTestId('session-unarchive-action')).toBeInTheDocument();
+  });
+});
 
 describe('SessionSidebar utilities', () => {
   describe('date formatting helper', () => {
