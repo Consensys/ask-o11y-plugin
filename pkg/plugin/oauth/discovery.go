@@ -85,7 +85,7 @@ func RegisterClient(ctx context.Context, client *http.Client, meta AuthServerMet
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return DCRResult{}, fmt.Errorf("DCR request: %w", err)
+		return DCRResult{}, redactTransportError("DCR request", meta.RegistrationEndpoint, err)
 	}
 	defer resp.Body.Close()
 
@@ -136,18 +136,18 @@ func fetchAuthServerMetadata(ctx context.Context, client *http.Client, metaURL s
 	req.Header.Set("Accept", "application/json")
 	resp, err := client.Do(req)
 	if err != nil {
-		return AuthServerMetadata{}, err
+		return AuthServerMetadata{}, redactTransportError("metadata request", metaURL, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return AuthServerMetadata{}, fmt.Errorf("metadata %s returned %s", metaURL, resp.Status)
+		return AuthServerMetadata{}, fmt.Errorf("metadata %s returned %s", mcp.RedactURL(metaURL), resp.Status)
 	}
 	var meta AuthServerMetadata
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&meta); err != nil {
 		return AuthServerMetadata{}, err
 	}
 	if meta.AuthorizationEndpoint == "" || meta.TokenEndpoint == "" {
-		return AuthServerMetadata{}, fmt.Errorf("metadata %s missing endpoints", metaURL)
+		return AuthServerMetadata{}, fmt.Errorf("metadata %s missing endpoints", mcp.RedactURL(metaURL))
 	}
 	return meta, nil
 }
@@ -164,7 +164,7 @@ func discoverViaChallenge(ctx context.Context, client *http.Client, mcpURL strin
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return AuthServerMetadata{}, fmt.Errorf("probe %s: %w", mcp.RedactURL(mcpURL), err)
+		return AuthServerMetadata{}, redactTransportError("probe", mcpURL, err)
 	}
 	defer resp.Body.Close()
 	io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
@@ -197,11 +197,11 @@ func fetchProtectedResource(ctx context.Context, client *http.Client, metaURL st
 	req.Header.Set("Accept", "application/json")
 	resp, err := client.Do(req)
 	if err != nil {
-		return ProtectedResourceMetadata{}, err
+		return ProtectedResourceMetadata{}, redactTransportError("protected-resource metadata request", metaURL, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return ProtectedResourceMetadata{}, fmt.Errorf("protected-resource metadata %s returned %s", metaURL, resp.Status)
+		return ProtectedResourceMetadata{}, fmt.Errorf("protected-resource metadata %s returned %s", mcp.RedactURL(metaURL), resp.Status)
 	}
 	var m ProtectedResourceMetadata
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&m); err != nil {

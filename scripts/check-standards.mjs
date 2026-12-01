@@ -46,6 +46,16 @@ const GO_RULES = [
         : null,
   },
   {
+    id: 'unprefixed-localstorage-key',
+    test: (line) => {
+      const m = /localStorage\.(?:setItem|getItem|removeItem)\(\s*['"]([^'"]+)['"]/.exec(line);
+      if (!m) {return null;}
+      return m[1].startsWith('consensys-asko11y-app-')
+        ? null
+        : `prefix the localStorage key with the plugin id, got "${m[1]}"`;
+    },
+  },
+  {
     id: 'forbidden-os-environment',
     test: (line) =>
       /\bos\.(?:Getenv|LookupEnv|Setenv|Unsetenv|Environ|Clearenv|ExpandEnv)\b/.test(line)

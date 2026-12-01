@@ -85,7 +85,7 @@ function isOAuthCallbackMessage(data: unknown): data is OAuthCallbackMessage {
  * same-origin document except the one that wrote it, which is exactly the
  * popup-to-opener direction.
  */
-export const OAUTH_RESULT_KEY = 'asko11y-oauth-result';
+export const OAUTH_RESULT_KEY = 'consensys-asko11y-app-oauth-result';
 
 /**
  * Subscribes to OAuth popup completion events. The callback page is served by

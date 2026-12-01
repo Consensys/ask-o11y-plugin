@@ -272,7 +272,7 @@ try {
   // The timestamp makes every result distinct, so an identical second result
   // still changes the stored value and still fires the storage event.
   payload.at = Date.now();
-  localStorage.setItem('asko11y-oauth-result', JSON.stringify(payload));
+  localStorage.setItem('consensys-asko11y-app-oauth-result', JSON.stringify(payload));
 } catch (e) {}
 setTimeout(function() { window.close(); }, 500);
 </script>
