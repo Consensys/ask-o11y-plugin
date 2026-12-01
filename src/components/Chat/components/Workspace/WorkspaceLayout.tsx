@@ -69,7 +69,7 @@ export function WorkspaceLayout({
       {chat}
       {!paneOpen && (
         <button
-          data-testid="workspace-toggle-pane"
+          data-testid="workspace-open-pane"
           onClick={onTogglePane}
           className="absolute top-1/2 -translate-y-1/2 z-10 p-1 rounded border border-weak shadow"
           style={{ [paneSide === 'right' ? 'right' : 'left']: 0, backgroundColor: theme.colors.background.primary }}
