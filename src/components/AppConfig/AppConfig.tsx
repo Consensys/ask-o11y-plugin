@@ -4,77 +4,48 @@ import { AppPluginMeta, PluginConfigPageProps, PluginMeta } from '@grafana/data'
 import { config, getBackendSrv, locationService } from '@grafana/runtime';
 import {
   Alert,
-  Badge,
-  Button,
-  Combobox,
-  type ComboboxOption,
-  Field,
-  FieldSet,
-  Icon,
-  Input,
-  RadioButtonGroup,
-  Spinner,
-  Switch,
   Tab,
   TabsBar,
 } from '@grafana/ui';
 import { mcp } from '@grafana/llm';
 import { testIds } from '../testIds';
 import { ValidationService } from '../../services/validation';
-import { PromptEditor } from './PromptEditor';
 import { SkillsTab } from './SkillsTab';
 import { WorkflowsTab } from './Workflows';
 import { ManageToolsModal } from './ManageToolsModal';
-import { ExternalMCPs } from './ExternalMCPs';
 import { mcpServerStatusService, type MCPServerStatus, type MCPTool } from '../../services/mcpServerStatus';
 import type { AppPluginSettings, MCPServerConfig, SkillEntry } from '../../types/plugin';
 import { AgentTopologyResponse, getAgentTopology } from '../../services/agentTopologyClient';
-import { ServiceGraphScene } from '../ServiceGraph/ServiceGraphScene';
 import { getPluginStorageKey } from '../../utils/storageKeys';
-import { isSettingsTab, SETTINGS_GROUPS, SETTINGS_TABS, type SettingsTab } from '../Settings/settingsTabs';
+import { resolveSettingsTab, SETTINGS_TABS, type SettingsTab } from '../Settings/settingsTabs';
+import { DisplaySection } from './sections/DisplaySection';
+import { RuntimeSection } from './sections/RuntimeSection';
+import { MCPServersSection } from './sections/MCPServersSection';
+import { ServiceGraphSection } from './sections/ServiceGraphSection';
+import { SystemPromptSection } from './sections/SystemPromptSection';
+import { normalizeHeaderKey } from './sections/headerKeys';
+import {
+  BUILTIN_MCP_SERVER_ID,
+  MCP_SERVER_TIMEOUT_SECONDS_LIMIT,
+  DEFAULT_GRAPHITI_EPISODE_TTL_DAYS,
+  DEFAULT_SERVICE_GRAPH_MAX_EDGES,
+  DEFAULT_SERVICE_GRAPH_MAX_NODES,
+  DEFAULT_SESSION_TTL_DAYS,
+  SERVICE_GRAPH_MAX_EDGES_LIMIT,
+  SERVICE_GRAPH_MAX_NODES_LIMIT,
+  TTL_DAYS_LIMIT,
+  DEFAULT_MAX_TOTAL_TOKENS,
+  DEFAULT_TOOL_SEARCH_BUDGET_TOKENS,
+  DEFAULT_TOOL_SEARCH_MODE,
+  MAX_TOTAL_TOKENS,
+  MIN_TOTAL_TOKENS,
+  TOOL_SEARCH_BUDGET_TOKENS_LIMIT,
+} from './sections/constants';
+import type { SectionSaveState, SettingsFormState } from './sections/types';
+import { setPluginSettings } from '../../services/pluginSettings';
+import { fetchPluginSettings } from '../../services/pluginSettingsClient';
 
 type ServerStatusKind = MCPServerStatus['status'];
-type MCPServerType = NonNullable<MCPServerConfig['type']>;
-
-const STATUS_LABELS: Record<ServerStatusKind, string> = {
-  healthy: 'Healthy',
-  degraded: 'Degraded',
-  unhealthy: 'Unhealthy',
-  disconnected: 'Disconnected',
-  connecting: 'Connecting',
-};
-
-const STATUS_BADGE_CLASSES: Record<ServerStatusKind, string> = {
-  healthy: 'bg-success text-success-text',
-  degraded: 'bg-warning text-warning-text',
-  unhealthy: 'bg-error text-error-text',
-  disconnected: 'bg-error text-error-text',
-  connecting: 'bg-info text-info-text',
-};
-
-function StatusBadge({ status }: { status?: ServerStatusKind }) {
-  if (!status) {
-    return <span className="text-xs text-secondary">Status unknown</span>;
-  }
-
-  return (
-    <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${STATUS_BADGE_CLASSES[status]}`}>
-      {STATUS_LABELS[status]}
-    </span>
-  );
-}
-
-interface PromptDefaults {
-  defaultSystemPrompt: string;
-}
-
-function normalizeHeaderKey(key: string): string {
-  const trimmed = key.trim();
-  if (trimmed.includes('__collision_')) {
-    return trimmed.split('__collision_')[0].trim();
-  }
-  return trimmed;
-}
 
 function getCollisionId(key: string): string | null {
   if (key.includes('__collision_')) {
@@ -83,36 +54,7 @@ function getCollisionId(key: string): string | null {
   return null;
 }
 
-type State = {
-  maxTotalTokens: number;
-  mcpServers: MCPServerConfig[];
-  useBuiltInMCP: boolean;
-  builtInMCPAvailable: boolean | null;
-  builtInMCPToolSelections: Record<string, boolean>;
-  useLocalGrafanaURL: boolean;
-  localGrafanaPort: number;
-  expandedAdvanced: Set<string>;
-  kioskModeEnabled: boolean;
-  chatPanelPosition: 'left' | 'right';
-  defaultSystemPrompt: string;
-  graphitiScanInterval: string;
-  graphitiConnected: boolean | null;
-  graphitiDiscovering: boolean;
-  graphitiRunId: string | null;
-  graphitiToolCount: number;
-  graphitiError: string | null;
-  serviceGraphMaxNodes: number;
-  serviceGraphMaxEdges: number;
-  graphitiAutoSaveSessionsEnabled: boolean;
-  sessionTTLDays: number;
-  graphitiEpisodeTTLDays: number;
-  approvalPolicy: string;
-  maxParallelToolCalls: number;
-  agentEvalCaptureEnabled: boolean;
-  toolSearchMode: string;
-  toolSearchBudgetTokens: number;
-  toolSearchAlwaysInclude: string;
-};
+type State = SettingsFormState;
 
 type ValidationErrors = {
   maxTotalTokens?: string;
@@ -121,48 +63,16 @@ type ValidationErrors = {
   mcpServers: { [id: string]: { name?: string; url?: string; timeoutSeconds?: string } };
 };
 
+interface PromptDefaults {
+  defaultSystemPrompt: string;
+}
+
 export interface AppConfigProps extends PluginConfigPageProps<AppPluginMeta<AppPluginSettings>> {}
 
 const PROMPT_DEFAULTS_URL = '/api/plugins/consensys-asko11y-app/resources/api/prompt-defaults';
-const DEFAULT_MAX_TOTAL_TOKENS = 64000;
-const MIN_TOTAL_TOKENS = 1000;
-const MAX_TOTAL_TOKENS = 1000000;
-const BUILTIN_MCP_SERVER_ID = 'mcp-grafana';
-const DEFAULT_SERVICE_GRAPH_MAX_NODES = 100;
-const DEFAULT_SERVICE_GRAPH_MAX_EDGES = 200;
-const SERVICE_GRAPH_MAX_NODES_LIMIT = 500;
-const SERVICE_GRAPH_MAX_EDGES_LIMIT = 1000;
-const DEFAULT_SESSION_TTL_DAYS = 90;
-const DEFAULT_GRAPHITI_EPISODE_TTL_DAYS = 30;
-const TTL_DAYS_LIMIT = 3650;
-const DEFAULT_TOOL_SEARCH_MODE = 'auto';
-const DEFAULT_TOOL_SEARCH_BUDGET_TOKENS = 6000;
-const TOOL_SEARCH_BUDGET_TOKENS_LIMIT = 100000;
-const TOOL_SEARCH_MODES = [
-  { label: 'Auto', value: 'auto', description: 'Turn discovery on only when the tool definitions exceed the budget' },
-  { label: 'On', value: 'on', description: 'Always discover tools on demand' },
-  { label: 'Off', value: 'off', description: 'Always send every tool definition' },
-];
 const DEFAULT_TOPOLOGY_QUERY = 'service topology dependencies incidents upstream downstream';
 const SETTINGS_TAB_STORAGE_KEY = getPluginStorageKey('settings.activeTab');
 
-const MCP_TYPE_OPTIONS: Array<ComboboxOption<MCPServerType>> = [
-  { label: 'OpenAPI', value: 'openapi' },
-  { label: 'Standard MCP', value: 'standard' },
-  { label: 'SSE', value: 'sse' },
-  { label: 'Streamable HTTP', value: 'streamable-http' },
-];
-
-const GRAPHITI_SCAN_INTERVAL_OPTIONS: Array<ComboboxOption<string>> = [
-  { label: 'Off', value: 'off' },
-  { label: 'Every 5 minutes', value: '5m' },
-  { label: 'Every 15 minutes', value: '15m' },
-  { label: 'Every 30 minutes', value: '30m' },
-  { label: 'Every hour', value: '1h' },
-  { label: 'Every 3 hours', value: '3h' },
-  { label: 'Every 12 hours', value: '12h' },
-  { label: 'Every 24 hours', value: '24h' },
-];
 
 type DirtyTabMap = Record<SettingsTab, boolean>;
 
@@ -207,7 +117,6 @@ function normalizeMCPServersForDirty(settings: AppPluginSettings): unknown[] {
   }));
 }
 
-const MCP_SERVER_TIMEOUT_SECONDS_LIMIT = 3600;
 const MCP_DUPLICATE_HEADERS_ERROR = 'Two headers in one server have the same name. Header names are case-insensitive.';
 const MCP_TOOL_SELECTIONS_UNSAVED_SERVER_ERROR = 'Save this MCP server before applying tool selections.';
 
@@ -358,24 +267,24 @@ function getPromptValue(
 
 function getInitialSettingsTab(): SettingsTab {
   if (typeof window === 'undefined') {
-    return 'general';
+    return 'display';
   }
 
-  const hashTab = window.location.hash.replace(/^#/, '');
-  if (isSettingsTab(hashTab)) {
+  const hashTab = resolveSettingsTab(window.location.hash.replace(/^#/, ''));
+  if (hashTab) {
     return hashTab;
   }
 
   try {
-    const storedTab = window.sessionStorage.getItem(SETTINGS_TAB_STORAGE_KEY);
-    if (isSettingsTab(storedTab)) {
+    const storedTab = resolveSettingsTab(window.sessionStorage.getItem(SETTINGS_TAB_STORAGE_KEY));
+    if (storedTab) {
       return storedTab;
     }
   } catch {
     // Browser storage can be unavailable in private or embedded contexts.
   }
 
-  return 'general';
+  return 'display';
 }
 
 function rememberSettingsTab(tab: SettingsTab) {
@@ -396,8 +305,9 @@ function rememberSettingsTab(tab: SettingsTab) {
 
 const AppConfig = ({ plugin }: AppConfigProps) => {
   const { enabled, pinned, jsonData } = plugin.meta;
-  const secureJsonFields: Record<string, boolean> =
-    (plugin.meta as unknown as { secureJsonFields?: Record<string, boolean> }).secureJsonFields || {};
+  const [secureJsonFields, setSecureJsonFields] = useState<Record<string, boolean>>(
+    () => (plugin.meta as unknown as { secureJsonFields?: Record<string, boolean> }).secureJsonFields || {}
+  );
   const [promptDefaults, setPromptDefaults] = useState<PromptDefaults | null>(null);
   const [activeTab, setActiveTab] = useState<SettingsTab>(getInitialSettingsTab);
   // Skill to auto-open in the Skills editor after switching tabs from the
@@ -450,7 +360,6 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
   });
   const [resetSecureKeys, setResetSecureKeys] = useState<Set<string>>(new Set());
   const [deletedSecureKeys, setDeletedSecureKeys] = useState<Set<string>>(new Set());
-  const suppressBeforeUnloadRef = useRef(false);
 
   // Manage Tools modal state
   const [modalServerId, setModalServerId] = useState<string | null>(null);
@@ -560,11 +469,11 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       deletedSecureKeys.size > 0;
 
     return {
-      general:
-        state.maxTotalTokens !== (savedJsonData.maxTotalTokens || DEFAULT_MAX_TOTAL_TOKENS) ||
+      display:
         state.kioskModeEnabled !== (savedJsonData.kioskModeEnabled ?? true) ||
         state.chatPanelPosition !== (savedJsonData.chatPanelPosition || 'right'),
       'agent-runtime':
+        state.maxTotalTokens !== (savedJsonData.maxTotalTokens || DEFAULT_MAX_TOTAL_TOKENS) ||
         state.approvalPolicy !== (savedJsonData.approvalPolicy || 'approval-gated-writes') ||
         state.maxParallelToolCalls !== (savedJsonData.maxParallelToolCalls || 4) ||
         state.agentEvalCaptureEnabled !== (savedJsonData.agentEvalCaptureEnabled ?? false) ||
@@ -591,6 +500,39 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
   }, [deletedSecureKeys, promptDefaults, resetSecureKeys, savedJsonData, state]);
 
   const hasUnsavedChanges = Object.values(dirtyTabs).some(Boolean);
+
+  const [saveStates, setSaveStates] = useState<
+    Partial<Record<SettingsTab, { status: SectionSaveState['status']; error?: string }>>
+  >({});
+
+  // The dirty flag comes from the shared map; the status comes from the last
+  // save attempt for this section.
+  function saveStateFor(tab: SettingsTab, disabled = false): SectionSaveState {
+    const entry = saveStates[tab] ?? { status: 'idle' as const };
+    return {
+      dirty: Boolean(dirtyTabs[tab]),
+      status: entry.status,
+      error: entry.error,
+      disabled,
+      onSave: () => undefined,
+    };
+  }
+
+  function applyPatch(patch: Partial<SettingsFormState>) {
+    setState((prev) => ({ ...prev, ...patch }));
+
+    if (typeof patch.maxTotalTokens === 'number') {
+      try {
+        ValidationService.validateConfigValue('tokenLimit', patch.maxTotalTokens);
+        setValidationErrors((prev) => ({ ...prev, maxTotalTokens: undefined }));
+      } catch (error) {
+        setValidationErrors((prev) => ({
+          ...prev,
+          maxTotalTokens: error instanceof Error ? error.message : 'Invalid value',
+        }));
+      }
+    }
+  }
 
   const loadTopology = useCallback(async () => {
     setTopologyLoading(true);
@@ -624,9 +566,6 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     }
 
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (suppressBeforeUnloadRef.current) {
-        return;
-      }
       event.preventDefault();
     };
 
@@ -639,17 +578,47 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     setActiveTab(tab);
   }
 
-  const saveAndReload = useCallback(
-    (data: PluginUpdatePayload) => {
-      suppressBeforeUnloadRef.current = true;
-      void updatePluginAndReload(plugin.meta.id, data).then((didReload) => {
-        if (!didReload) {
-          suppressBeforeUnloadRef.current = false;
-        }
-      });
-    },
-    [plugin.meta.id]
-  );
+  // Writes the payload, then re-reads the settings so server-derived state
+  // (secure header flags, skill overrides) stays in step without a reload.
+  async function saveSection(tab: SettingsTab, data: PluginUpdatePayload): Promise<void> {
+    setSaveStates((prev) => ({ ...prev, [tab]: { status: 'saving' } }));
+    try {
+      await updatePlugin(plugin.meta.id, data);
+    } catch (error) {
+      setSaveStates((prev) => ({
+        ...prev,
+        [tab]: { status: 'error', error: error instanceof Error ? error.message : 'The settings could not be saved.' },
+      }));
+      return;
+    }
+
+    const jsonData = data.jsonData ?? savedJsonData;
+    setPluginSettings(jsonData);
+    setSavedJsonData(jsonData);
+
+    if (tab === 'mcp') {
+      // The write consumed the pending resets and deletes, and the payload is
+      // now the truth for header values. Do this before the re-read, so a failed
+      // GET cannot leave the section dirty forever.
+      setResetSecureKeys(new Set());
+      setDeletedSecureKeys(new Set());
+      setState((prev) => ({ ...prev, mcpServers: jsonData.mcpServers ?? prev.mcpServers }));
+    }
+
+    try {
+      const fresh = await fetchPluginSettings(plugin.meta.id);
+      if (fresh.jsonData) {
+        setPluginSettings(fresh.jsonData);
+        setSavedJsonData(fresh.jsonData);
+      }
+      if (fresh.secureJsonFields) {
+        setSecureJsonFields(fresh.secureJsonFields);
+      }
+    } catch {
+      // The write succeeded. The next mount re-reads.
+    }
+    setSaveStates((prev) => ({ ...prev, [tab]: { status: 'saved' } }));
+  }
 
   function onChange(event: ChangeEvent<HTMLInputElement>) {
     const { name, value, type } = event.target;
@@ -1027,7 +996,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       return;
     }
 
-    saveAndReload({
+    void saveSection('service-graph', {
       enabled,
       pinned,
       jsonData: {
@@ -1077,7 +1046,9 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       return;
     }
     setValidationErrors((prev) => ({ ...prev, prompt: undefined }));
-    saveAndReload({
+    const effectivePrompt = value || promptDefaults?.defaultSystemPrompt || '';
+    setState((prev) => ({ ...prev, [field]: effectivePrompt }));
+    void saveSection('prompts', {
       enabled,
       pinned,
       jsonData: {
@@ -1087,8 +1058,8 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     });
   }
 
-  function saveSkillEntries(entries: Record<string, SkillEntry>) {
-    saveAndReload({
+  async function saveSkillEntries(entries: Record<string, SkillEntry>): Promise<void> {
+    await saveSection('skills', {
       enabled,
       pinned,
       jsonData: {
@@ -1098,8 +1069,20 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     });
   }
 
-  function onSubmitGeneralSettings() {
-    if (isLLMSettingsDisabled || validationErrors.maxTotalTokens) {
+  function onSubmitDisplaySettings() {
+    void saveSection('display', {
+      enabled,
+      pinned,
+      jsonData: {
+        ...savedJsonData,
+        kioskModeEnabled: state.kioskModeEnabled,
+        chatPanelPosition: state.chatPanelPosition,
+      },
+    });
+  }
+
+  function onSubmitAgentRuntimeSettings() {
+    if (isLLMSettingsDisabled || isAgentRuntimeDisabled || isToolSearchInvalid) {
       return;
     }
 
@@ -1113,28 +1096,12 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       return;
     }
 
-    saveAndReload({
+    void saveSection('agent-runtime', {
       enabled,
       pinned,
       jsonData: {
         ...savedJsonData,
         maxTotalTokens: state.maxTotalTokens,
-        kioskModeEnabled: state.kioskModeEnabled,
-        chatPanelPosition: state.chatPanelPosition,
-      },
-    });
-  }
-
-  function onSubmitAgentRuntimeSettings() {
-    if (isAgentRuntimeDisabled || isToolSearchInvalid) {
-      return;
-    }
-
-    saveAndReload({
-      enabled,
-      pinned,
-      jsonData: {
-        ...savedJsonData,
         approvalPolicy: state.approvalPolicy,
         maxParallelToolCalls: state.maxParallelToolCalls,
         agentEvalCaptureEnabled: state.agentEvalCaptureEnabled,
@@ -1177,66 +1144,28 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       deletedSecureKeys,
     });
 
-    saveAndReload({ enabled, pinned, ...payload });
+    void saveSection('mcp', { enabled, pinned, ...payload });
   }
 
-  const topologyServiceCount = topology?.nodes.filter((node) => node.type === 'service').length ?? 0;
-  const topologyHasTypedNodes = topology ? topologyServiceCount !== topology.nodes.length : false;
-
-  // The tab row shows only the open group's tabs, so the group pills and the
-  // tabs are two levels of one navigation instead of two competing ones.
-  const activeGroupTabs = SETTINGS_TABS.filter((tab) =>
-    (SETTINGS_GROUPS.find((group) => group.tabs.includes(activeTab))?.tabs ?? []).includes(tab.id)
-  );
 
   return (
     <div>
-      <div className="flex items-end gap-3">
-        <div role="group" aria-label="Settings groups" className="flex shrink-0 items-center gap-1 pb-2">
-          {SETTINGS_GROUPS.map((group) => {
-            const isActiveGroup = group.tabs.includes(activeTab);
-            const groupIsDirty = group.tabs.some((tab) => dirtyTabs[tab]);
-            return (
-              <button
-                key={group.id}
-                type="button"
-                aria-current={isActiveGroup ? 'true' : undefined}
-                className={`px-2 py-0.5 text-xs rounded border cursor-pointer bg-transparent ${
-                  isActiveGroup ? 'font-medium text-primary border-strong' : 'text-secondary border-weak'
-                }`}
-                onClick={() => {
-                  // A group opens on its first tab; keep the current tab when the
-                  // group already contains it.
-                  if (!isActiveGroup) {
-                    activateSettingsTab(group.tabs[0]);
-                  }
-                }}
-              >
-                {groupIsDirty ? `${group.label} *` : group.label}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <TabsBar>
-            {activeGroupTabs.map((tab) => (
-              <Tab
-                key={tab.id}
-                label={dirtyTabs[tab.id] ? `${tab.label} *` : tab.label}
-                icon={tab.icon}
-                active={activeTab === tab.id}
-                tooltip={dirtyTabs[tab.id] ? 'Unsaved changes' : undefined}
-                data-testid={testIds.appConfig.settingsTab(tab.id)}
-                onChangeTab={(event) => {
-                  event.preventDefault();
-                  activateSettingsTab(tab.id);
-                }}
-              />
-            ))}
-          </TabsBar>
-        </div>
-      </div>
+      <TabsBar>
+        {SETTINGS_TABS.map((tab) => (
+          <Tab
+            key={tab.id}
+            label={dirtyTabs[tab.id] ? `${tab.label} *` : tab.label}
+            icon={tab.icon}
+            active={activeTab === tab.id}
+            tooltip={dirtyTabs[tab.id] ? 'Unsaved changes' : undefined}
+            data-testid={testIds.appConfig.settingsTab(tab.id)}
+            onChangeTab={(event) => {
+              event.preventDefault();
+              activateSettingsTab(tab.id);
+            }}
+          />
+        ))}
+      </TabsBar>
 
       {dirtyTabs[activeTab] && (
         <Alert
@@ -1250,479 +1179,49 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       )}
 
       <div className="mt-4" data-testid={testIds.appConfig.settingsTabPanel(activeTab)}>
-        {activeTab === 'general' && (
-          <FieldSet label="LLM Settings">
-            <Field
-              label="Max Total Tokens"
-              description={`Maximum prompt-plus-completion budget per LLM call (minimum: ${MIN_TOTAL_TOKENS}, maximum: ${MAX_TOTAL_TOKENS}, default: ${DEFAULT_MAX_TOTAL_TOKENS}). Set this to your model's context window; a larger value causes context-length errors.`}
-              invalid={!!validationErrors.maxTotalTokens}
-              error={validationErrors.maxTotalTokens}
-            >
-              <Input
-                width={60}
-                name="maxTotalTokens"
-                id="config-max-tokens"
-                data-testid={testIds.appConfig.maxTotalTokens}
-                type="number"
-                value={state.maxTotalTokens}
-                placeholder={String(DEFAULT_MAX_TOTAL_TOKENS)}
-                min={MIN_TOTAL_TOKENS}
-                max={MAX_TOTAL_TOKENS}
-                onChange={onChange}
-                invalid={!!validationErrors.maxTotalTokens}
-              />
-            </Field>
-          </FieldSet>
-        )}
-
         {activeTab === 'agent-runtime' && (
-          <FieldSet label="Agent Runtime">
-            <Field
-              label="Approval policy"
-              description="Controls whether risky tool calls pause until the user approves them. When off, risky tool calls run without an approval prompt."
-            >
-              <RadioButtonGroup
-                value={state.approvalPolicy}
-                onChange={(value) => setState({ ...state, approvalPolicy: value })}
-                options={[
-                  { label: 'Gate writes and external actions', value: 'approval-gated-writes' },
-                  { label: 'Off', value: 'off' },
-                ]}
-              />
-            </Field>
-
-            <Field
-              label="Max parallel tool calls"
-              description="Bounds the tool calls that run concurrently when the model emits several calls in one turn (default: 4)."
-              className="mt-2"
-              invalid={isAgentRuntimeDisabled}
-              error={isAgentRuntimeDisabled ? 'Enter a value from 1 to 16' : undefined}
-            >
-              <Input
-                width={20}
-                name="maxParallelToolCalls"
-                type="number"
-                min={1}
-                max={16}
-                value={state.maxParallelToolCalls}
-                onChange={onChange}
-                invalid={isAgentRuntimeDisabled}
-              />
-            </Field>
-
-            <Field
-              label="Capture eval traces"
-              description="Stores experimental eval inputs and scores when eval routes are enabled."
-              className="mt-2"
-            >
-              <Switch
-                value={state.agentEvalCaptureEnabled}
-                onChange={(e) => setState({ ...state, agentEvalCaptureEnabled: e.currentTarget.checked })}
-              />
-            </Field>
-
-            <FieldSet label="Tool discovery">
-              <Field
-                label="Mode"
-                description="Without discovery every MCP tool definition is sent with every request, which costs tokens per tool. Discovery sends one small search_tools tool and activates only the tools the model asks for."
-              >
-                <div data-testid={testIds.appConfig.toolSearchMode}>
-                  <RadioButtonGroup
-                    options={TOOL_SEARCH_MODES.map(({ label, value }) => ({ label, value }))}
-                    value={state.toolSearchMode}
-                    onChange={(value) => setState({ ...state, toolSearchMode: value })}
-                  />
-                </div>
-              </Field>
-
-              {state.toolSearchMode === 'auto' && (
-                <Field
-                  label="Discovery threshold (tokens)"
-                  description={`Discovery turns on only when the tool definitions exceed this many tokens (default: ${DEFAULT_TOOL_SEARCH_BUDGET_TOKENS})`}
-                  className="mt-2"
-                  invalid={
-                    state.toolSearchBudgetTokens < 1 || state.toolSearchBudgetTokens > TOOL_SEARCH_BUDGET_TOKENS_LIMIT
-                  }
-                  error={`Enter a value from 1 to ${TOOL_SEARCH_BUDGET_TOKENS_LIMIT}`}
-                >
-                  <Input
-                    width={20}
-                    name="toolSearchBudgetTokens"
-                    type="number"
-                    min={1}
-                    max={TOOL_SEARCH_BUDGET_TOKENS_LIMIT}
-                    value={state.toolSearchBudgetTokens}
-                    onChange={onChange}
-                    data-testid={testIds.appConfig.toolSearchBudget}
-                    invalid={
-                      state.toolSearchBudgetTokens < 1 || state.toolSearchBudgetTokens > TOOL_SEARCH_BUDGET_TOKENS_LIMIT
-                    }
-                  />
-                </Field>
-              )}
-
-              <Field
-                label="Always include tools"
-                description="Comma-separated tool names, or prefixes ending in *, that are sent even when discovery is on. Leave empty to discover every tool."
-                className="mt-2"
-              >
-                <Input
-                  width={60}
-                  name="toolSearchAlwaysInclude"
-                  value={state.toolSearchAlwaysInclude}
-                  onChange={onChange}
-                  placeholder="alerting_rules_read, mcp-grafana_*"
-                  data-testid={testIds.appConfig.toolSearchAlwaysInclude}
-                />
-              </Field>
-            </FieldSet>
-
-            <div className="mt-3">
-              <Button onClick={onSubmitAgentRuntimeSettings} disabled={isAgentRuntimeDisabled || isToolSearchInvalid}>
-                Save agent runtime
-              </Button>
-            </div>
-          </FieldSet>
+          <RuntimeSection
+            approvalPolicy={state.approvalPolicy}
+            maxParallelToolCalls={state.maxParallelToolCalls}
+            agentEvalCaptureEnabled={state.agentEvalCaptureEnabled}
+            maxTotalTokens={state.maxTotalTokens}
+            maxTotalTokensError={validationErrors.maxTotalTokens}
+            toolSearchMode={state.toolSearchMode}
+            toolSearchBudgetTokens={state.toolSearchBudgetTokens}
+            toolSearchAlwaysInclude={state.toolSearchAlwaysInclude}
+            toolSearchInvalid={isToolSearchInvalid}
+            validationDisabled={isAgentRuntimeDisabled}
+            onChange={applyPatch}
+            save={{ ...saveStateFor('agent-runtime', isLLMSettingsDisabled || isAgentRuntimeDisabled), onSave: onSubmitAgentRuntimeSettings }}
+          />
         )}
 
         {activeTab === 'mcp' && (
-          <FieldSet label="MCP Servers">
-            <p className="text-sm text-secondary mb-3">
-              MCP (Model Context Protocol) servers provide tools the agent can call. The built-in Grafana MCP is bundled
-              with the grafana-llm-app plugin; external servers extend the toolset.
-            </p>
-
-            {validationErrors.mcpServersForm && (
-              <Alert severity="error" title="MCP servers not saved" className="mb-3">
-                {validationErrors.mcpServersForm}
-              </Alert>
-            )}
-
-            {state.builtInMCPAvailable === false && (
-              <Alert severity="warning" title="Built-in MCP unavailable" className="mb-3">
-                The grafana-llm-app plugin is not installed or MCP is not enabled. To use the built-in Grafana MCP,
-                install and configure grafana-llm-app.
-              </Alert>
-            )}
-
-            <div
-              data-testid={testIds.appConfig.mcpServerCard(BUILTIN_MCP_SERVER_ID)}
-              className="p-4 mb-3 rounded border border-medium bg-secondary"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Icon name="plug" />
-                  <span className="font-medium">Grafana Built-in MCP</span>
-                  <StatusBadge status={serverStatuses[BUILTIN_MCP_SERVER_ID]} />
-                </div>
-                <div className="flex items-center gap-2">
-                  <Switch
-                    value={state.useBuiltInMCP}
-                    onChange={(e) => {
-                      const checked = (e.currentTarget ?? e.target)?.checked ?? false;
-                      setState((prev) => ({ ...prev, useBuiltInMCP: checked }));
-                    }}
-                    disabled={state.builtInMCPAvailable === false}
-                    data-testid={testIds.appConfig.useBuiltInMCPToggle}
-                  />
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon="wrench"
-                    onClick={() => openManageTools(BUILTIN_MCP_SERVER_ID)}
-                    disabled={!state.useBuiltInMCP || state.builtInMCPAvailable === false}
-                    data-testid={testIds.appConfig.manageToolsButton(BUILTIN_MCP_SERVER_ID)}
-                  >
-                    Tools
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            <Field
-              label="Use local Grafana endpoint"
-              description="Routes Ask O11y's backend calls to the same container. Enable this when the public Grafana URL is not reachable from the Grafana process."
-              className="mb-3"
-            >
-              <Switch
-                value={state.useLocalGrafanaURL}
-                onChange={(event) => setState((prev) => ({ ...prev, useLocalGrafanaURL: event.currentTarget.checked }))}
-              />
-            </Field>
-
-            <Field
-              label="Local Grafana port"
-              description="The port Grafana listens on inside this container."
-              invalid={isLocalGrafanaPortInvalid}
-              error={isLocalGrafanaPortInvalid ? 'Enter a port from 1 to 65535' : undefined}
-              className="mb-3"
-            >
-              <Input
-                type="number"
-                min={1}
-                max={65535}
-                value={state.localGrafanaPort}
-                disabled={!state.useLocalGrafanaURL}
-                onChange={(event) =>
-                  setState((prev) => ({ ...prev, localGrafanaPort: Number(event.currentTarget.value) }))
-                }
-              />
-            </Field>
-
-            {state.mcpServers.map((server) => (
-              <div
-                key={server.id}
-                data-testid={testIds.appConfig.mcpServerCard(server.id)}
-                className="p-4 mb-3 rounded border border-medium bg-secondary"
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Icon name="plug" />
-                    <span className="font-medium">{server.name || 'Unnamed Server'}</span>
-                    <StatusBadge status={serverStatuses[server.id]} />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Switch
-                      value={server.enabled}
-                      onChange={(e) => updateMCPServer(server.id, { enabled: e.currentTarget.checked })}
-                    />
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon="wrench"
-                      onClick={() => openManageTools(server.id)}
-                      data-testid={testIds.appConfig.manageToolsButton(server.id)}
-                    >
-                      Tools
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon="trash-alt"
-                      onClick={() => removeMCPServer(server.id)}
-                      data-testid={testIds.appConfig.mcpServerRemoveButton(server.id)}
-                    >
-                      Remove
-                    </Button>
-                  </div>
-                </div>
-
-                <Field
-                  label="Server Name"
-                  invalid={!!validationErrors.mcpServers[server.id]?.name}
-                  error={validationErrors.mcpServers[server.id]?.name}
-                >
-                  <Input
-                    width={60}
-                    value={server.name}
-                    placeholder="My MCP Server"
-                    onChange={(e) => updateMCPServer(server.id, { name: e.currentTarget.value })}
-                    invalid={!!validationErrors.mcpServers[server.id]?.name}
-                    data-testid={testIds.appConfig.mcpServerNameInput(server.id)}
-                  />
-                </Field>
-
-                <Field
-                  label="Server URL"
-                  className="mt-2"
-                  invalid={!!validationErrors.mcpServers[server.id]?.url}
-                  error={validationErrors.mcpServers[server.id]?.url}
-                >
-                  <Input
-                    width={60}
-                    value={server.url}
-                    placeholder="https://mcp-server.example.com"
-                    onChange={(e) => updateMCPServer(server.id, { url: e.currentTarget.value })}
-                    invalid={!!validationErrors.mcpServers[server.id]?.url}
-                    data-testid={testIds.appConfig.mcpServerUrlInput(server.id)}
-                  />
-                </Field>
-
-                <Field label="Type" className="mt-2">
-                  <Combobox<MCPServerType>
-                    value={(server.type || 'streamable-http') as MCPServerType}
-                    onChange={(option) =>
-                      updateMCPServer(server.id, {
-                        type: option.value,
-                      })
-                    }
-                    options={MCP_TYPE_OPTIONS}
-                    width={30}
-                  />
-                </Field>
-
-                <Field
-                  label="Trusted MCP server"
-                  description="Trust this server's MCP annotations for read-only/destructive/open-world risk signals."
-                  className="mt-2"
-                >
-                  <Switch
-                    value={server.trusted ?? false}
-                    onChange={(e) => updateMCPServer(server.id, { trusted: e.currentTarget.checked })}
-                  />
-                </Field>
-
-                <div className="mt-3">
-                  <button
-                    type="button"
-                    onClick={() => toggleAdvancedOptions(server.id)}
-                    className="flex items-center gap-1 text-sm text-link cursor-pointer bg-transparent border-none p-0"
-                    data-testid={testIds.appConfig.mcpServerAdvancedToggle(server.id)}
-                  >
-                    <Icon name={state.expandedAdvanced.has(server.id) ? 'angle-down' : 'angle-right'} />
-                    Advanced Options
-                    {server.headers && Object.keys(server.headers).length > 0 && (
-                      <span className="ml-1 text-xs text-secondary">
-                        ({Object.keys(server.headers).length} header
-                        {Object.keys(server.headers).length !== 1 ? 's' : ''})
-                      </span>
-                    )}
-                  </button>
-                </div>
-
-                {state.expandedAdvanced.has(server.id) && (
-                  <div className="mt-2 p-3 rounded bg-canvas border border-weak">
-                    <Field
-                      label="Tool call timeout (seconds)"
-                      description="0 uses the default 30 s; raise it for servers whose queries run long."
-                      className="mb-3"
-                      invalid={!!validationErrors.mcpServers[server.id]?.timeoutSeconds}
-                      error={validationErrors.mcpServers[server.id]?.timeoutSeconds}
-                    >
-                      <Input
-                        width={20}
-                        type="number"
-                        min={0}
-                        max={MCP_SERVER_TIMEOUT_SECONDS_LIMIT}
-                        value={server.timeoutSeconds ?? 0}
-                        onChange={(e) =>
-                          updateMCPServer(server.id, {
-                            timeoutSeconds: parseInt(e.currentTarget.value, 10) || 0,
-                          })
-                        }
-                        invalid={!!validationErrors.mcpServers[server.id]?.timeoutSeconds}
-                        data-testid={testIds.appConfig.mcpServerTimeoutInput(server.id)}
-                      />
-                    </Field>
-
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium">Custom Headers</span>
-                      <span className="text-xs text-secondary">{Object.keys(server.headers || {}).length}/10</span>
-                    </div>
-                    <p className="text-xs text-secondary mb-2">
-                      Add custom HTTP headers to include with every request to this MCP server.
-                    </p>
-
-                    {Object.entries(server.headers || {}).map(([key, value], index) => {
-                      let displayKey = key;
-                      if (key.startsWith('__new_header_')) {
-                        displayKey = '';
-                      } else if (key.includes('__collision_')) {
-                        displayKey = key.split('__collision_')[0];
-                      }
-                      const hasCollision = key.includes('__collision_');
-                      const cleanKey = normalizeHeaderKey(key);
-                      const secureKey = `mcpServerHeader.${server.id}.${cleanKey}`;
-                      const isConfigured = secureJsonFields[secureKey] && !resetSecureKeys.has(secureKey) && !value;
-                      return (
-                        <div key={`${server.id}-header-${index}`} className="mb-2">
-                          <div className="flex items-center gap-2">
-                            <Input
-                              width={20}
-                              value={displayKey}
-                              placeholder="Header key"
-                              onChange={(e) => updateHeader(server.id, key, e.currentTarget.value, value)}
-                              data-testid={testIds.appConfig.mcpServerHeaderKeyInput(server.id, index)}
-                              invalid={hasCollision}
-                            />
-                            {isConfigured ? (
-                              <>
-                                <Input
-                                  width={30}
-                                  value=""
-                                  placeholder="Configured"
-                                  disabled
-                                  type="password"
-                                  data-testid={testIds.appConfig.mcpServerHeaderValueInput(server.id, index)}
-                                />
-                                <Button
-                                  variant="secondary"
-                                  size="sm"
-                                  icon="edit"
-                                  onClick={() => setResetSecureKeys((prev) => new Set(prev).add(secureKey))}
-                                  aria-label="Reset header value"
-                                />
-                              </>
-                            ) : (
-                              <Input
-                                width={30}
-                                value={value}
-                                placeholder="Header value"
-                                type="password"
-                                onChange={(e) => updateHeader(server.id, key, key, e.currentTarget.value)}
-                                data-testid={testIds.appConfig.mcpServerHeaderValueInput(server.id, index)}
-                              />
-                            )}
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              icon="times"
-                              onClick={() => removeHeader(server.id, key)}
-                              data-testid={testIds.appConfig.mcpServerHeaderRemoveButton(server.id, index)}
-                              aria-label="Remove header"
-                            />
-                          </div>
-                          {hasCollision && <span className="text-xs text-error mt-1 block">Duplicate key name</span>}
-                        </div>
-                      );
-                    })}
-
-                    {Object.keys(server.headers || {}).length < 10 && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        icon="plus"
-                        onClick={() => addHeader(server.id)}
-                        disabled={Object.keys(server.headers || {}).some(
-                          (key) => key.startsWith('__new_header_') || !key.trim() || key.includes('__collision_')
-                        )}
-                        data-testid={testIds.appConfig.mcpServerAddHeaderButton(server.id)}
-                      >
-                        Add Header
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-
-            <Button
-              variant="secondary"
-              icon="plus"
-              onClick={addMCPServer}
-              data-testid={testIds.appConfig.addMcpServerButton}
-            >
-              Add MCP Server
-            </Button>
-
-            <div className="mt-3">
-              {Object.keys(validationErrors.mcpServers).length > 0 && (
-                <Alert severity="error" title="Validation errors" className="mb-3">
-                  Please fix the validation errors above before saving.
-                </Alert>
-              )}
-              <Button
-                onClick={onSubmitMCPServers}
-                variant="primary"
-                disabled={Object.keys(validationErrors.mcpServers).length > 0 || isLocalGrafanaPortInvalid}
-                data-testid={testIds.appConfig.saveMcpServersButton}
-              >
-                Save MCP Servers
-              </Button>
-            </div>
-
-            <ExternalMCPs />
-          </FieldSet>
+          <MCPServersSection
+            servers={state.mcpServers}
+            builtIn={{ enabled: state.useBuiltInMCP, available: state.builtInMCPAvailable }}
+            local={{
+              enabled: state.useLocalGrafanaURL,
+              port: state.localGrafanaPort,
+              portInvalid: isLocalGrafanaPortInvalid,
+            }}
+            serverStatuses={serverStatuses}
+            secureJsonFields={secureJsonFields}
+            resetSecureKeys={resetSecureKeys}
+            expanded={state.expandedAdvanced}
+            errors={{ form: validationErrors.mcpServersForm, servers: validationErrors.mcpServers }}
+            onChange={applyPatch}
+            onAddServer={addMCPServer}
+            onUpdateServer={updateMCPServer}
+            onRemoveServer={removeMCPServer}
+            onToggleAdvanced={toggleAdvancedOptions}
+            onAddHeader={addHeader}
+            onUpdateHeader={updateHeader}
+            onRemoveHeader={removeHeader}
+            onOpenTools={openManageTools}
+            onResetSecureKey={(secureKey) => setResetSecureKeys((prev) => new Set(prev).add(secureKey))}
+            save={{ ...saveStateFor('mcp', isLocalGrafanaPortInvalid), onSave: onSubmitMCPServers }}
+          />
         )}
 
         {activeTab === 'skills' && (
@@ -1736,284 +1235,48 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
 
         {activeTab === 'workflows' && <WorkflowsTab onEditPrompt={handleEditPrompt} />}
 
-        {activeTab === 'prompts' && promptDefaults && (
-          <FieldSet label="Prompt Templates">
-            <p className="text-sm text-secondary mb-3">
-              Customize the base system prompt used across all conversations. Templates use Go text/template syntax.
-              Domain workflows live in skills — edit them in the Skills tab.
-            </p>
-
-            {validationErrors.prompt && (
-              <Alert severity="error" title="System prompt not saved" className="mb-3">
-                {validationErrors.prompt}
-              </Alert>
-            )}
-
-            <PromptEditor
-              label="System Prompt"
-              description="Base instructions for the AI assistant across all conversation types."
-              currentValue={state.defaultSystemPrompt}
-              defaultValue={promptDefaults.defaultSystemPrompt}
-              onSave={(value) => savePrompt('defaultSystemPrompt', value)}
-              testIdPrefix={testIds.appConfig.promptEditor.system}
-            />
-          </FieldSet>
+        {activeTab === 'prompts' && (
+          <SystemPromptSection
+            promptDefaults={promptDefaults}
+            currentValue={state.defaultSystemPrompt}
+            error={validationErrors.prompt}
+            onSave={(value) => savePrompt('defaultSystemPrompt', value)}
+          />
         )}
 
-        {activeTab === 'prompts' && !promptDefaults && (
-          <FieldSet label="Prompt Templates">
-            <div className="flex items-center gap-2 text-secondary text-sm">
-              <Spinner />
-              <span>Loading prompt templates...</span>
-            </div>
-          </FieldSet>
-        )}
-
-        {activeTab === 'general' && (
-          <FieldSet label="Display Settings" data-testid={testIds.appConfig.displaySettings}>
-            <Field
-              label="Kiosk Mode"
-              description="When enabled, embedded Grafana pages hide navigation bars for a cleaner view"
-              data-testid={testIds.appConfig.kioskModeField}
-            >
-              <Switch
-                value={state.kioskModeEnabled}
-                onChange={(e) => setState({ ...state, kioskModeEnabled: e.currentTarget.checked })}
-                data-testid={testIds.appConfig.kioskModeToggle}
-              />
-            </Field>
-
-            <Field
-              label="Chat Panel Position"
-              description="Choose where the chat panel appears when displaying Grafana pages"
-              data-testid={testIds.appConfig.chatPanelPositionField}
-            >
-              <RadioButtonGroup
-                value={state.chatPanelPosition}
-                options={[
-                  { label: 'Left', value: 'left' as const },
-                  { label: 'Right', value: 'right' as const },
-                ]}
-                onChange={(value) => setState({ ...state, chatPanelPosition: value })}
-              />
-            </Field>
-
-            <div className="mt-4">
-              <Button
-                onClick={onSubmitGeneralSettings}
-                variant="primary"
-                disabled={isLLMSettingsDisabled || !!validationErrors.maxTotalTokens}
-                data-testid={testIds.appConfig.submit}
-              >
-                Save general settings
-              </Button>
-            </div>
-          </FieldSet>
+        {activeTab === 'display' && (
+          <DisplaySection
+            kioskModeEnabled={state.kioskModeEnabled}
+            chatPanelPosition={state.chatPanelPosition}
+            onChange={applyPatch}
+            save={{ ...saveStateFor('display'), onSave: onSubmitDisplaySettings }}
+          />
         )}
 
         {activeTab === 'service-graph' && (
-          <FieldSet label="Service Graph">
-            <p className="text-sm text-secondary mb-3">
-              Graphiti-backed service topology is used as RCA context. The graph below is trimmed by backend-enforced
-              limits before rendering in Grafana.
-            </p>
-
-            <Field
-              label="Auto-scan interval"
-              description="How often the Scout agent discovers services via MCP tools and updates the knowledge graph. Each scan covers the corresponding time window."
-            >
-              <Combobox<string>
-                width={20}
-                value={state.graphitiScanInterval}
-                onChange={(option) => setState({ ...state, graphitiScanInterval: option.value })}
-                options={GRAPHITI_SCAN_INTERVAL_OPTIONS}
-              />
-            </Field>
-
-            <Field label="Graphiti connection status">
-              {state.graphitiConnected === null ? (
-                <span className="text-secondary text-sm">
-                  <Icon name="fa fa-spinner" /> Checking…
-                </span>
-              ) : state.graphitiConnected ? (
-                <span className="text-success text-sm">
-                  <Icon name="check-circle" /> Connected
-                </span>
-              ) : (
-                <span className="text-error text-sm">
-                  <Icon name="exclamation-triangle" /> Unreachable — ensure the graphiti MCP server is provisioned and
-                  running
-                </span>
-              )}
-            </Field>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <Field
-                label="Max graph nodes"
-                description={`Backend-enforced node limit. Default ${DEFAULT_SERVICE_GRAPH_MAX_NODES}, maximum ${SERVICE_GRAPH_MAX_NODES_LIMIT}.`}
-                invalid={state.serviceGraphMaxNodes < 1 || state.serviceGraphMaxNodes > SERVICE_GRAPH_MAX_NODES_LIMIT}
-                error={`Enter a value from 1 to ${SERVICE_GRAPH_MAX_NODES_LIMIT}`}
-              >
-                <Input
-                  width={20}
-                  name="serviceGraphMaxNodes"
-                  type="number"
-                  min={1}
-                  max={SERVICE_GRAPH_MAX_NODES_LIMIT}
-                  value={state.serviceGraphMaxNodes}
-                  onChange={onChange}
-                  invalid={state.serviceGraphMaxNodes < 1 || state.serviceGraphMaxNodes > SERVICE_GRAPH_MAX_NODES_LIMIT}
-                  data-testid={testIds.appConfig.serviceGraphMaxNodes}
-                />
-              </Field>
-
-              <Field
-                label="Max graph edges"
-                description={`Backend-enforced edge limit. Default ${DEFAULT_SERVICE_GRAPH_MAX_EDGES}, maximum ${SERVICE_GRAPH_MAX_EDGES_LIMIT}.`}
-                invalid={state.serviceGraphMaxEdges < 1 || state.serviceGraphMaxEdges > SERVICE_GRAPH_MAX_EDGES_LIMIT}
-                error={`Enter a value from 1 to ${SERVICE_GRAPH_MAX_EDGES_LIMIT}`}
-              >
-                <Input
-                  width={20}
-                  name="serviceGraphMaxEdges"
-                  type="number"
-                  min={1}
-                  max={SERVICE_GRAPH_MAX_EDGES_LIMIT}
-                  value={state.serviceGraphMaxEdges}
-                  onChange={onChange}
-                  invalid={state.serviceGraphMaxEdges < 1 || state.serviceGraphMaxEdges > SERVICE_GRAPH_MAX_EDGES_LIMIT}
-                  data-testid={testIds.appConfig.serviceGraphMaxEdges}
-                />
-              </Field>
-            </div>
-
-            <Field
-              label="Auto-save sessions to knowledge graph"
-              description="Off by default. When enabled, every completed session's messages feed into Graphiti automatically instead of requiring the manual 'Feed to Knowledge Graph' action."
-              className="mt-2"
-            >
-              <Switch
-                value={state.graphitiAutoSaveSessionsEnabled}
-                onChange={(e) => setState({ ...state, graphitiAutoSaveSessionsEnabled: e.currentTarget.checked })}
-                data-testid={testIds.appConfig.graphitiAutoSaveToggle}
-              />
-            </Field>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-2">
-              <Field
-                label="Session retention (days)"
-                description={`How long chat sessions are kept before being deleted. Default ${DEFAULT_SESSION_TTL_DAYS}.`}
-                invalid={state.sessionTTLDays < 1 || state.sessionTTLDays > TTL_DAYS_LIMIT}
-                error={`Enter a value from 1 to ${TTL_DAYS_LIMIT}`}
-              >
-                <Input
-                  width={20}
-                  name="sessionTTLDays"
-                  type="number"
-                  min={1}
-                  max={TTL_DAYS_LIMIT}
-                  value={state.sessionTTLDays}
-                  onChange={onChange}
-                  invalid={state.sessionTTLDays < 1 || state.sessionTTLDays > TTL_DAYS_LIMIT}
-                  data-testid={testIds.appConfig.sessionTTLDays}
-                />
-              </Field>
-
-              <Field
-                label="Knowledge graph retention (days)"
-                description={`How long Graphiti episodes are kept before being pruned. Default ${DEFAULT_GRAPHITI_EPISODE_TTL_DAYS}.`}
-                invalid={state.graphitiEpisodeTTLDays < 1 || state.graphitiEpisodeTTLDays > TTL_DAYS_LIMIT}
-                error={`Enter a value from 1 to ${TTL_DAYS_LIMIT}`}
-              >
-                <Input
-                  width={20}
-                  name="graphitiEpisodeTTLDays"
-                  type="number"
-                  min={1}
-                  max={TTL_DAYS_LIMIT}
-                  value={state.graphitiEpisodeTTLDays}
-                  onChange={onChange}
-                  invalid={state.graphitiEpisodeTTLDays < 1 || state.graphitiEpisodeTTLDays > TTL_DAYS_LIMIT}
-                  data-testid={testIds.appConfig.graphitiEpisodeTTLDays}
-                />
-              </Field>
-            </div>
-
-            <div className="mt-3 flex gap-2">
-              <Button
-                onClick={onSubmitGraphitiSettings}
-                variant="primary"
-                disabled={isServiceGraphSettingsDisabled}
-                data-testid={testIds.appConfig.saveServiceGraphSettingsButton}
-              >
-                Save Service Graph settings
-              </Button>
-
-              <Button
-                onClick={loadTopology}
-                variant="secondary"
-                disabled={topologyLoading || isServiceGraphSettingsDisabled}
-                icon="sync"
-                data-testid={testIds.appConfig.refreshServiceGraphButton}
-              >
-                Refresh graph
-              </Button>
-
-              <Button
-                onClick={onBuildKnowledgeGraph}
-                variant="secondary"
-                disabled={state.graphitiDiscovering || !state.graphitiConnected}
-                icon={state.graphitiDiscovering ? 'fa fa-spinner' : 'database'}
-              >
-                {state.graphitiDiscovering
-                  ? `Building… (${state.graphitiToolCount} tool calls)`
-                  : 'Build Knowledge Graph'}
-              </Button>
-            </div>
-            {state.graphitiError && <div className="mt-2 text-error text-sm">{state.graphitiError}</div>}
-            {!state.graphitiDiscovering && !state.graphitiError && state.graphitiToolCount > 0 && (
-              <div className="mt-2 text-success text-sm">
-                <Icon name="check" /> Build complete — {state.graphitiToolCount} tool calls processed
-              </div>
-            )}
-
-            <div className="mt-4">
-              {topology && (
-                <div
-                  className="mb-3 flex flex-wrap items-center gap-2"
-                  data-testid={testIds.appConfig.serviceGraphSummary}
-                >
-                  <Badge text={topology.source} color="blue" />
-                  <span className="text-sm text-secondary">{topologyServiceCount} services</span>
-                  {topologyHasTypedNodes && (
-                    <span className="text-sm text-secondary">{topology.nodes.length} nodes</span>
-                  )}
-                  <span className="text-sm text-secondary">{topology.edges.length} links</span>
-                </div>
-              )}
-
-              {topologyError && (
-                <Alert title="Could not load service graph" severity="error" className="mb-3">
-                  {topologyError}
-                </Alert>
-              )}
-
-              {topology?.warnings?.map((warning) => (
-                <Alert key={warning} title="Topology warning" severity="warning" className="mb-3">
-                  {warning}
-                </Alert>
-              ))}
-
-              {topologyLoading && (
-                <div className="flex items-center justify-center gap-2 p-6 border border-weak rounded">
-                  <Spinner />
-                  <span className="text-sm text-secondary">Loading topology from Graphiti memory...</span>
-                </div>
-              )}
-
-              {!topologyLoading && topology && <ServiceGraphScene topology={topology} height={460} />}
-            </div>
-          </FieldSet>
+          <ServiceGraphSection
+            values={{
+              graphitiScanInterval: state.graphitiScanInterval,
+              graphitiConnected: state.graphitiConnected,
+              graphitiDiscovering: state.graphitiDiscovering,
+              graphitiToolCount: state.graphitiToolCount,
+              graphitiError: state.graphitiError,
+              serviceGraphMaxNodes: state.serviceGraphMaxNodes,
+              serviceGraphMaxEdges: state.serviceGraphMaxEdges,
+              graphitiAutoSaveSessionsEnabled: state.graphitiAutoSaveSessionsEnabled,
+              sessionTTLDays: state.sessionTTLDays,
+              graphitiEpisodeTTLDays: state.graphitiEpisodeTTLDays,
+            }}
+            topology={topology}
+            topologyLoading={topologyLoading}
+            topologyError={topologyError}
+            disabled={isServiceGraphSettingsDisabled}
+            onInputChange={onChange}
+            onPatch={applyPatch}
+            onRefresh={loadTopology}
+            onBuild={onBuildKnowledgeGraph}
+            save={{ ...saveStateFor('service-graph'), onSave: onSubmitGraphitiSettings }}
+          />
         )}
       </div>
 
@@ -2055,17 +1318,6 @@ export default AppConfig;
 interface PluginUpdatePayload extends Partial<PluginMeta<AppPluginSettings>> {
   secureJsonData?: Record<string, string>;
 }
-
-const updatePluginAndReload = async (pluginId: string, data: PluginUpdatePayload): Promise<boolean> => {
-  try {
-    await updatePlugin(pluginId, data);
-    window.location.reload();
-    return true;
-  } catch {
-    // Plugin update failed; reload did not occur so the user remains on the config page
-    return false;
-  }
-};
 
 const updatePlugin = async (pluginId: string, data: PluginUpdatePayload) => {
   const response = await getBackendSrv().fetch({

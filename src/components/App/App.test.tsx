@@ -1,8 +1,9 @@
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRootProps, PluginType } from '@grafana/data';
-import { render, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import App from './App';
+import { resetPluginSettings, seedPluginSettings, setPluginSettings } from '../../services/pluginSettings';
 
 // Mock the AppLoader
 jest.mock('../AppLoader', () => ({
@@ -12,7 +13,11 @@ jest.mock('../AppLoader', () => ({
 // Mock the Home page
 jest.mock('../../pages/Home', () => ({
   __esModule: true,
-  default: () => <div>Ask O11y Assistant</div>,
+  default: (props: { pluginSettings: { kioskModeEnabled?: boolean } }) => (
+    <div>
+      Ask O11y Assistant kiosk:{String(props.pluginSettings.kioskModeEnabled)}
+    </div>
+  ),
 }));
 
 // Mock the SharedSession page
@@ -62,6 +67,7 @@ describe('Components/App', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
+    resetPluginSettings();
 
     props = {
       basename: 'a/sample-app',
@@ -97,5 +103,30 @@ describe('Components/App', () => {
     );
 
     await waitFor(() => expect(queryByText(/Ask O11y Assistant/i)).toBeInTheDocument(), { timeout: 2000 });
+  });
+
+  test('re-renders Home when the settings store changes, and ignores a later boot seed', async () => {
+    props = {
+      ...props,
+      meta: { ...props.meta, jsonData: { kioskModeEnabled: false } },
+    } as unknown as AppRootProps;
+
+    render(
+      <MemoryRouter>
+        <App {...props} />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/kiosk:false/)).toBeInTheDocument();
+
+    await act(async () => {
+      setPluginSettings({ kioskModeEnabled: true });
+    });
+    expect(await screen.findByText(/kiosk:true/)).toBeInTheDocument();
+
+    await act(async () => {
+      seedPluginSettings({ kioskModeEnabled: false });
+    });
+    expect(await screen.findByText(/kiosk:true/)).toBeInTheDocument();
   });
 });

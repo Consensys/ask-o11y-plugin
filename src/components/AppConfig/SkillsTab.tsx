@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, FieldSet, Spinner, Switch, useTheme2 } from '@grafana/ui';
+import { Alert, Button, Spinner, Switch, useTheme2 } from '@grafana/ui';
 import { listSkillsWithContent, type SkillInfo } from '../../services/skillsClient';
 import { testIds } from '../testIds';
 import type { SkillEntry } from '../../types/plugin';
@@ -9,7 +9,7 @@ interface SkillsTabProps {
   /** Entries currently persisted in plugin jsonData. */
   savedEntries: Record<string, SkillEntry>;
   /** Persists new entries through the plugin admin API and reloads. */
-  onSaveEntries: (entries: Record<string, SkillEntry>) => void;
+  onSaveEntries: (entries: Record<string, SkillEntry>) => Promise<void>;
   /** Skill whose editor opens as soon as the list loads (Workflows tab link). */
   focusSkill?: string;
   /** Called once the focus skill's editor opened, so the focus is one-shot. */
@@ -59,8 +59,14 @@ export function SkillsTab({ savedEntries, onSaveEntries, focusSkill, onFocusCons
 
   const entries = useMemo(() => savedEntries ?? {}, [savedEntries]);
 
-  const persist = (next: Record<string, SkillEntry>) => {
-    onSaveEntries(next);
+  const persist = async (next: Record<string, SkillEntry>) => {
+    await onSaveEntries(next);
+    // The save no longer reloads the page, so the list is refreshed in place to
+    // pick up added, deleted and reset skills.
+    const list = await listSkillsWithContent().catch(() => null);
+    if (list) {
+      setSkills(list);
+    }
   };
 
   const setEntry = (name: string, entry: SkillEntry | null) => {
@@ -70,7 +76,7 @@ export function SkillsTab({ savedEntries, onSaveEntries, focusSkill, onFocusCons
     } else {
       next[name] = entry;
     }
-    persist(next);
+    void persist(next);
   };
 
   const handleToggle = (info: SkillInfo, enabled: boolean) => {
@@ -116,27 +122,27 @@ export function SkillsTab({ savedEntries, onSaveEntries, focusSkill, onFocusCons
 
   if (loadError) {
     return (
-      <FieldSet label="Skills">
+      <div>
         <Alert title="Failed to load skills" severity="error">
           {loadError}
         </Alert>
-      </FieldSet>
+      </div>
     );
   }
 
   if (!skills) {
     return (
-      <FieldSet label="Skills">
+      <div>
         <div className="flex items-center gap-2 text-secondary text-sm">
           <Spinner />
           <span>Loading skills...</span>
         </div>
-      </FieldSet>
+      </div>
     );
   }
 
   return (
-    <FieldSet label="Skills" data-testid={testIds.appConfig.skills.section}>
+    <div data-testid={testIds.appConfig.skills.section}>
       <p className="text-sm text-secondary mb-4">
         Skills are modular SKILL.md instruction sets (Agent Skills format) the assistant activates per request —
         explicitly from the chat input slash commands, automatically via trigger keywords, or on demand through its
@@ -195,7 +201,7 @@ export function SkillsTab({ savedEntries, onSaveEntries, focusSkill, onFocusCons
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <Switch
-                    value={info.enabled}
+                    value={entry?.enabled ?? info.enabled}
                     onChange={(e) => handleToggle(info, e.currentTarget.checked)}
                     aria-label={`Enable ${info.name}`}
                     data-testid={testIds.appConfig.skills.toggle(info.name)}
@@ -258,6 +264,6 @@ export function SkillsTab({ savedEntries, onSaveEntries, focusSkill, onFocusCons
           onDismiss={() => setEditing(null)}
         />
       )}
-    </FieldSet>
+    </div>
   );
 }
