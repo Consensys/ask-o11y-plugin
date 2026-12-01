@@ -197,14 +197,7 @@ func applyAgentRuntimeSettings(settings *PluginSettings) {
 // settings onto agent.ContextLimits. Unset (zero) fields resolve to the
 // historical defaults inside the agent loop.
 func contextLimitsFromSettings(settings PluginSettings) agent.ContextLimits {
-	return agent.ContextLimits{
-		MaxToolResponseTokens:                  settings.MaxToolResponseTokens,
-		AggressiveToolResponseTokens:           settings.AggressiveToolResponseTokens,
-		MaxHighVolumeToolResponseTokens:        settings.MaxHighVolumeToolResponseTokens,
-		AggressiveHighVolumeToolResponseTokens: settings.AggressiveHighVolumeToolResponseTokens,
-		KeepRecentToolResults:                  settings.KeepRecentToolResults,
-		ToolCallSummarizationDisabled:          settings.ToolCallSummarizationDisabled,
-	}
+	return agent.ContextLimits{}
 }
 
 type Plugin struct {

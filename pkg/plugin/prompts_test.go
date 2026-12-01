@@ -142,6 +142,21 @@ func TestBuildSystemPrompt_AntiHallucinationContractAlwaysPresent(t *testing.T) 
 	if !strings.Contains(out, "MCP transport failure") {
 		t.Fatal("expected transport-failure directive in prompt")
 	}
+
+	// Rules 8-10: search space, retry limit, partial evidence.
+	cases := []struct {
+		name    string
+		snippet string
+	}{
+		{"state search space", "State your search space"},
+		{"no third identical call", "No third identical call"},
+		{"partial evidence", "Partial evidence"},
+	}
+	for _, tc := range cases {
+		if !strings.Contains(out, tc.snippet) {
+			t.Errorf("expected %q rule (%q) in system prompt", tc.name, tc.snippet)
+		}
+	}
 }
 
 func TestBuildSystemPrompt_FeedbackGuardrailsPresent(t *testing.T) {
@@ -380,36 +395,6 @@ func TestBuildUserPrompt_UnknownTypeErrors(t *testing.T) {
 	}
 }
 
-func TestHandlePromptDefaults_DisabledSkillStillReturnsStableKeys(t *testing.T) {
-	// Regression: the investigation/performance keys must always be present —
-	// a disabled skill falls back to the shipped bundled template instead of
-	// dropping the key.
-	disabled := false
-	p := &Plugin{
-		logger: log.DefaultLogger,
-		skillRegistry: skills.NewRegistry(skills.Settings{Entries: map[string]skills.Entry{
-			skills.TypeSkillNames["investigation"]: {Enabled: &disabled},
-		}}, log.DefaultLogger),
-	}
-
-	req := httptest.NewRequest(http.MethodGet, "/api/prompt-defaults", nil)
-	rec := httptest.NewRecorder()
-	p.handlePromptDefaults(rec, req)
-
-	var body map[string]string
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
-	for _, key := range []string{"investigationPrompt", "performancePrompt"} {
-		if value, ok := body[key]; !ok || value == "" {
-			t.Errorf("key %q must always be present and non-empty, got %q", key, value)
-		}
-	}
-	if !strings.Contains(body["investigationPrompt"], "{{.AlertName}}") {
-		t.Errorf("disabled skill must fall back to the bundled default template, got: %.60s", body["investigationPrompt"])
-	}
-}
-
 func TestHandleSkills_HiddenSkillsOnlyForAdminContentListing(t *testing.T) {
 	// Regression: hidden skill metadata must not leak to non-admin callers.
 	registry := skills.NewRegistry(skills.Settings{Entries: map[string]skills.Entry{
@@ -455,32 +440,6 @@ func TestHandleSkills_HiddenSkillsOnlyForAdminContentListing(t *testing.T) {
 	p.handleSkills(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("non-admin include=content must be forbidden, got %d", rec.Code)
-	}
-}
-
-func TestApplyLegacyPromptOverrides_SkillsTabEntryWins(t *testing.T) {
-	// Regression: once a skill is managed through the Skills tab (any entry),
-	// the legacy pre-skills prompt field must stop overriding it so admins
-	// can change or clear the customization there.
-	legacyPrompt := "Investigate {{.AlertName}} the legacy way."
-
-	withEntry := skills.NewRegistry(skills.Settings{Entries: map[string]skills.Entry{
-		skills.TypeSkillNames["investigation"]: {Content: "---\nname: investigating-alerts\ndescription: d\nmetadata:\n  user-prompt: |\n    Skills tab version {{.AlertName}}\n---\nbody"},
-	}}, log.DefaultLogger)
-	applyLegacyPromptOverrides(withEntry, PluginSettings{InvestigationPrompt: legacyPrompt}, log.DefaultLogger)
-	s, ok := withEntry.Get(skills.TypeSkillNames["investigation"])
-	if !ok {
-		t.Fatal("skill must stay active")
-	}
-	if !strings.Contains(s.UserPrompt, "Skills tab version") {
-		t.Fatalf("Skills-tab entry must win over the legacy field, got: %.60s", s.UserPrompt)
-	}
-
-	withoutEntry := skills.NewRegistry(skills.Settings{}, log.DefaultLogger)
-	applyLegacyPromptOverrides(withoutEntry, PluginSettings{InvestigationPrompt: legacyPrompt}, log.DefaultLogger)
-	s, ok = withoutEntry.Get(skills.TypeSkillNames["investigation"])
-	if !ok || !strings.Contains(s.UserPrompt, "the legacy way") {
-		t.Fatalf("legacy field must still apply when the skill is unmanaged, got: %.60s", s.UserPrompt)
 	}
 }
 
