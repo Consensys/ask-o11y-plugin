@@ -139,7 +139,10 @@ export function SessionSidebar({ sessionManager, currentSessionId, isOpen, onClo
   }
 
   return (
-    <div className={docked ? 'flex h-full' : 'fixed inset-0 z-50 flex'}>
+    <div
+      className={docked ? 'flex h-full' : 'fixed inset-0 z-50 flex'}
+      data-chat-sidebar-mode={docked ? 'docked' : 'overlay'}
+    >
       {/* Backdrop - theme-aware overlay (modal mode only) */}
       {!docked && (
         <div
@@ -154,7 +157,7 @@ export function SessionSidebar({ sessionManager, currentSessionId, isOpen, onClo
 
       {/* Sidebar */}
       <div 
-        className="relative w-80 shadow-xl flex flex-col border-r border-weak"
+        className="relative w-80 max-w-full shadow-xl flex flex-col border-r border-weak"
         style={{ 
           backgroundColor: theme.colors.background.primary
         }}

@@ -5,6 +5,8 @@ import { useChat } from './hooks/useChat';
 import { useKeyboardNavigation } from './hooks/useKeyboardNavigation';
 import { useEmbeddingAllowed } from './hooks/useEmbeddingAllowed';
 import { useChatScene } from './hooks/useChatScene';
+import { useChatSurface } from './hooks/useChatSurface';
+import { useIsWideViewport } from './hooks/useIsWideViewport';
 import { useSidePanelState } from './hooks/useSidePanelState';
 import { ChatInterfaceState } from './scenes/ChatInterfaceScene';
 import { GrafanaPageState } from './scenes/GrafanaPageScene';
@@ -123,7 +125,20 @@ function ChatComponent({
   const chatInputRef = useRef<ChatInputRef>(null);
   // Docked history panel is shown by default in the interactive chat so past
   // conversations are discoverable; hidden in read-only/shared views.
-  const [isHistoryOpen, setIsHistoryOpen] = useState(!readOnly);
+  // Below the breakpoint the panel is a drawer, so it starts closed and the
+  // history control opens it.
+  const isWideViewport = useIsWideViewport();
+  const [isHistoryOpen, setIsHistoryOpen] = useState(!readOnly && isWideViewport);
+
+  // Re-dock the sidebar when the viewport widens, and close the drawer when it
+  // narrows, so a resized window never leaves a panel over chat.
+  useEffect(() => {
+    if (!isWideViewport) {
+      setIsHistoryOpen(false);
+    } else if (!readOnly) {
+      setIsHistoryOpen(true);
+    }
+  }, [isWideViewport, readOnly]);
 
   const {
     visiblePageRefs,
@@ -137,6 +152,8 @@ function ChatComponent({
   });
 
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const chatSurface = useChatSurface(showSidePanel);
 
   const openHistory = useCallback(() => {
     setIsHistoryOpen(true);
@@ -256,7 +273,9 @@ function ChatComponent({
   );
 
   const { scene: chatScene, error: chatSceneError } = useChatScene(
-    showSidePanel,
+    // Below the breakpoint the page panel hides, so the two-pane split never
+    // squeezes chat into a sliver. The surface itself still reports `docked`.
+    showSidePanel && isWideViewport,
     chatInterfaceState,
     grafanaPageState,
     chatPanelPosition
@@ -268,6 +287,7 @@ function ChatComponent({
       className="w-full h-full flex"
       role="main"
       aria-label="Chat interface"
+      data-chat-surface={chatSurface}
       style={{
         backgroundColor: theme.colors.background.canvas,
       }}
@@ -277,7 +297,7 @@ function ChatComponent({
         currentSessionId={sessionManager.currentSessionId}
         isOpen={isHistoryOpen}
         onClose={() => setIsHistoryOpen(false)}
-        docked={!readOnly}
+        docked={isWideViewport && !readOnly}
       />
 
       {chatSceneError && (
