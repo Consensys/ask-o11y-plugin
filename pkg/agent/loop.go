@@ -44,15 +44,6 @@ const maxTruncationRetries = 1
 // role-agnostic, so it bypasses RBAC by design.
 const loadSkillToolName = "load_skill"
 
-// Eviction-summary tunables: evictStaleToolResults calls out to the cheap
-// "base" model once per stale tool result to compress it before dropping the
-// raw content — see summarizeForEviction.
-const evictionSummaryMaxTokens = 200
-const evictionSummaryMaxInputChars = 20000
-const evictionSummaryFallbackChars = 300
-
-const evictionSummarySystemPrompt = "Summarize the following observability tool result in 2-3 concise sentences for later reference during an ongoing investigation. Preserve concrete facts: numbers, identifiers, timestamps, error messages, and anomalies. Do not add commentary or speculation."
-
 // truncatedToolCallNudge is injected after a truncated tool call is discarded so
 // the model reissues a smaller, complete call rather than repeating the cutoff.
 const truncatedToolCallNudge = "[SYSTEM: Your previous tool call was cut off before its arguments were complete, so it was discarded. Reissue it now as a single, complete, valid JSON tool call. If the arguments are large (for example a full dashboard), reduce their size or split the work into smaller steps.]"
@@ -134,6 +125,15 @@ type LoopRequest struct {
 	// with the tool executors through this request.
 	toolRuntime *toolRuntime
 
+	// artifacts is the run-scoped evidence artifact store, created by Run.
+	// Large tool results land here and the model sees a bounded preview plus
+	// the artifact id instead of the raw payload.
+	artifacts *ArtifactStore
+
+	// dashboardGate verifies dashboard writes inside this run (see
+	// dashboard_gate.go). Run creates it, so it never outlives a run.
+	dashboardGate *dashboardGate
+
 	// MCPServers carries per-server tool-selection settings, used to honor the
 	// user's Manage Tools choices inside the agent loop (not just at HTTP edges).
 	MCPServers []mcp.ServerConfig
@@ -189,6 +189,12 @@ func (a *AgentLoop) Run(ctx context.Context, req LoopRequest, eventCh chan<- SSE
 	}
 	toolRT := newToolRuntime(mcpTools, req.ToolSearch)
 	req.toolRuntime = toolRT
+	// Artifacts live for this run only: no Redis, no session persistence, so a
+	// read after the run ends is not found (see artifact.go).
+	req.artifacts = NewArtifactStore(defaultArtifactStoreBytes)
+	// The dashboard gate also lives for this run only: it holds no state
+	// between runs and reports through the tool result the model sees.
+	req.dashboardGate = newDashboardGate(a.mcpProxy, a.logger)
 	// The tool definitions are built at the top of every iteration (see below),
 	// because search_tools can activate more of them mid-run. Building them here
 	// as well produced an assignment nothing read.
@@ -234,18 +240,14 @@ func (a *AgentLoop) Run(ctx context.Context, req LoopRequest, eventCh chan<- SSE
 
 	// Run-level usage/tool-call totals, surfaced on the "done" event so the
 	// caller can persist per-session stats (tokens, turns, tool calls).
-	// usageMu guards it: eviction summaries now run in background goroutines
-	// (see pendingSummaries below) that write into it concurrently with the
-	// main loop's own writes after each LLM call.
 	usageByModel := make(map[string]ModelUsage)
 	var usageMu sync.Mutex
 	toolCallCount := 0
 
-	// toolResultIsError records which tool_call ids produced an error result,
-	// so evictStaleToolResults can skip LLM summarization for them — error
-	// content is short, deterministic diagnostic text (including the
-	// anti-hallucination directive on transport failures) that must never be
-	// paraphrased.
+	// toolResultIsError records which tool_call ids produced an error result.
+	// Error content is short, deterministic diagnostic text (including the
+	// anti-hallucination directive on transport failures) and must keep its
+	// exact wording; the artifact path never stores it (see ingestToolResult).
 	toolResultIsError := make(map[string]bool)
 	// successfulToolNames records tool names with at least one non-error
 	// result. Models frequently cite the tool name instead of the call id
@@ -254,6 +256,10 @@ func (a *AgentLoop) Run(ctx context.Context, req LoopRequest, eventCh chan<- SSE
 	// evidenceIDs holds the run-local citation ids (e1, e2, ...) shown in the
 	// evidence header of successful tool results.
 	evidenceIDs := make(map[string]bool)
+	// artifactCreated records whether any tool result was stored as an
+	// artifact, so read_artifact is only advertised once there is an id to
+	// read (the tool list is rebuilt at the top of every iteration).
+	artifactCreated := false
 
 	// evidenceOK grounds final-report evidence claims: an id counts when it
 	// belongs to a tool call that executed and did not error, or names a
@@ -278,38 +284,11 @@ func (a *AgentLoop) Run(ctx context.Context, req LoopRequest, eventCh chan<- SSE
 	emptyFinalRetried := false
 	boostCompletion := false
 
-	// pendingSummaries holds eviction summaries kicked off in the background
-	// as soon as each tool result is appended (see the tool-call loop below),
-	// keyed by tool_call id. A result typically doesn't go stale for several
-	// iterations (DefaultKeepRecentToolResults=8 tool calls later), so by the time
-	// evictStaleToolResults actually needs the summary it has almost always
-	// already finished — turning what used to be a blocking "base" model call
-	// on the hot path into a wait that resolves instantly. Only ever read and
-	// deleted from the main loop goroutine, so it needs no lock of its own.
-	pendingSummaries := make(map[string]*toolResultSummaryFuture)
-
 	for iteration := 0; iteration < maxIter; iteration++ {
 		if ctx.Err() != nil {
 			return
 		}
 
-		messages = evictStaleToolResults(messages, limits.KeepRecentToolResults, func(toolCallID, toolName, content string) string {
-			if limits.ToolCallSummarizationDisabled {
-				// Admin disabled eviction summaries: fall back to a plain
-				// truncation of the raw content, no LLM call.
-				return truncateWhitespace(content, evictionSummaryFallbackChars)
-			}
-			if future, ok := pendingSummaries[toolCallID]; ok {
-				delete(pendingSummaries, toolCallID)
-				return future.wait(ctx)
-			}
-			// No background future found (shouldn't normally happen since every
-			// non-error tool result starts one on append) — fall back to a
-			// synchronous summary so eviction still completes correctly.
-			return a.summarizeForEviction(ctx, req, usageByModel, &usageMu, toolName, content)
-		}, func(toolCallID string) bool {
-			return toolResultIsError[toolCallID]
-		})
 		// The activated set changes between iterations (search_tools), so rebuild
 		// the definitions and let trimming account for the current list rather
 		// than the one captured before the loop.
@@ -319,6 +298,11 @@ func (a *AgentLoop) Run(ctx context.Context, req LoopRequest, eventCh chan<- SSE
 		}
 		for i := range req.InternalTools {
 			openAITools = append(openAITools, req.InternalTools[i].spec())
+		}
+		// Advertise read_artifact only after a result was actually stored: the
+		// model then has an id to read, and other runs pay no tool tokens.
+		if artifactCreated {
+			openAITools = append(openAITools, readArtifactToolSpec())
 		}
 		// Tools the model can see for THIS request. A call to any other tool
 		// was made on a description alone (search_tools activates definitions
@@ -518,13 +502,11 @@ func (a *AgentLoop) Run(ctx context.Context, req LoopRequest, eventCh chan<- SSE
 					Data: ContentEvent{Content: display},
 				})
 			}
-			// Snapshot into a fresh map under the lock: background eviction-summary
-			// goroutines for tool results still within DefaultKeepRecentToolResults (never
-			// evicted before the run ended) may still be writing to usageByModel
-			// after this point. DoneEvent crosses into another goroutine over
-			// eventCh, so handing out the live map risks a concurrent read/write
-			// (and, for callers that marshal it to JSON, a fatal concurrent map
-			// access) — the copy is the only value anything ever reads again.
+			// Snapshot into a fresh map under the lock. DoneEvent crosses into
+			// another goroutine over eventCh, so handing out the live map risks
+			// a concurrent read/write (and, for callers that marshal it to
+			// JSON, a fatal concurrent map access) — the copy is the only value
+			// anything ever reads again.
 			usageMu.Lock()
 			usageSnapshot := make(map[string]ModelUsage, len(usageByModel))
 			var promptTokens, completionTokens, totalTokens int64
@@ -697,9 +679,25 @@ func (a *AgentLoop) Run(ctx context.Context, req LoopRequest, eventCh chan<- SSE
 				llmContent = fmt.Sprintf("[SYSTEM: MCP transport failure for tool '%s' after retries. Result is UNAVAILABLE — do not fabricate output. Either retry this tool once, or tell the user the data is currently unavailable.]", tc.Function.Name)
 				transportFailedTools[tc.Function.Name] = struct{}{}
 			}
-			// Cap each result at ingestion: an oversized result would otherwise ride
+			// A result at or above DefaultArtifactThresholdTokens becomes a stored
+			// artifact plus a bounded preview (see artifact.go); a smaller one is
+			// returned unchanged. Without this an oversized result would ride
 			// along in every subsequent prompt until the whole window overflows.
-			llmContent = capToolResultAtIngestion(llmContent, limits.MaxToolResponseTokens)
+			// Error results are never stored — they keep their exact wording.
+			var storedArtifact bool
+			llmContent, storedArtifact = a.ingestToolResult(llmContent, tc.Function.Name, req.artifacts, isError)
+			if storedArtifact {
+				artifactCreated = true
+			}
+			// A successful dashboard write is read back and compared with the
+			// object the model sent (see dashboard_gate.go). Error results and
+			// replayed duplicates are left alone. A gate failure appends an
+			// Unverified line and never fails the run.
+			if req.dashboardGate != nil && !isError && !skipped[i] {
+				if verdict := req.dashboardGate.verdict(ctx, tc.Function.Name, tc.Function.Arguments, req); verdict != "" {
+					llmContent += "\n\n" + verdict
+				}
+			}
 			if !isError && !isMetaTool(tc.Function.Name) {
 				if _, isInternalTool := req.internalTool(tc.Function.Name); !isInternalTool {
 					// Expose the call id so final-report evidenceIds can cite it.
@@ -715,20 +713,6 @@ func (a *AgentLoop) Run(ctx context.Context, req LoopRequest, eventCh chan<- SSE
 				Content:    llmContent,
 			})
 			toolResultIsError[tc.ID] = isError
-
-			// Kick off this result's eviction summary now, in the background,
-			// instead of waiting until it's actually stale. Error results are
-			// never LLM-summarized (see evictStaleToolResults), so skip them;
-			// likewise replayed duplicates (the original result is already in
-			// history) and runs where the admin disabled eviction summaries.
-			if !isError && !skipped[i] && !isMetaTool(tc.Function.Name) && !limits.ToolCallSummarizationDisabled {
-				future := newToolResultSummaryFuture()
-				pendingSummaries[tc.ID] = future
-				toolName, toolResultContent := tc.Function.Name, toolContent
-				go func() {
-					future.resolve(a.summarizeForEviction(ctx, req, usageByModel, &usageMu, toolName, toolResultContent))
-				}()
-			}
 
 			if !mcpUnavailableEmitted && len(transportFailedTools) >= 2 {
 				mcpUnavailableEmitted = true
@@ -793,89 +777,6 @@ func (a *AgentLoop) Run(ctx context.Context, req LoopRequest, eventCh chan<- SSE
 		Type: "error",
 		Data: ErrorEvent{Message: fmt.Sprintf("Agent loop reached maximum iterations (%d)", maxIter)},
 	})
-}
-
-// toolResultSummaryFuture carries the result of a summarizeForEviction call
-// started in the background as soon as a tool result is appended to history.
-// wait blocks until the goroutine resolves it (or ctx is cancelled) — in
-// steady state this is a no-op because DefaultKeepRecentToolResults gives the
-// summary several iterations' worth of head start before it's actually needed.
-type toolResultSummaryFuture struct {
-	done   chan struct{}
-	result string
-}
-
-func newToolResultSummaryFuture() *toolResultSummaryFuture {
-	return &toolResultSummaryFuture{done: make(chan struct{})}
-}
-
-func (f *toolResultSummaryFuture) resolve(result string) {
-	f.result = result
-	close(f.done)
-}
-
-func (f *toolResultSummaryFuture) wait(ctx context.Context) string {
-	select {
-	case <-f.done:
-		return f.result
-	case <-ctx.Done():
-		return ""
-	}
-}
-
-// summarizeForEviction condenses a stale tool result with a cheap ("base")
-// model call before evictStaleToolResults drops the raw content, so the model
-// keeps the gist of earlier evidence instead of nothing. Any failure (network
-// error, empty response, exhausted quota) falls back to a plain whitespace
-// truncation of the original content rather than surfacing an error — this is
-// a cost optimization on top of an already-working eviction path, not a
-// critical request, so degrading quietly is preferable to failing the run.
-// usageMu guards usageByModel: this now runs concurrently from a background
-// goroutine per tool result (see the Run loop) as well as, in the fallback
-// path, the main loop goroutine itself.
-func (a *AgentLoop) summarizeForEviction(ctx context.Context, req LoopRequest, usageByModel map[string]ModelUsage, usageMu *sync.Mutex, toolName, content string) string {
-	fallback := truncateWhitespace(content, evictionSummaryFallbackChars)
-
-	trimmed := strings.TrimSpace(content)
-	if trimmed == "" {
-		return fallback
-	}
-	if len(trimmed) > evictionSummaryMaxInputChars {
-		trimmed = trimmed[:evictionSummaryMaxInputChars]
-	}
-
-	resp, err := a.llmClient.ChatCompletion(ctx, ChatCompletionRequest{
-		Model: "base",
-		Messages: []Message{
-			{Role: "system", Content: evictionSummarySystemPrompt},
-			{Role: "user", Content: fmt.Sprintf("Tool: %s\n\nResult:\n%s", toolName, trimmed)},
-		},
-		MaxCompletionTokens: evictionSummaryMaxTokens,
-	}, req.GrafanaURL, req.AuthToken, req.OrgID)
-	if err != nil {
-		a.logger.Warn("Tool result eviction summary failed, falling back to truncation", "error", err, "tool", toolName)
-		return fallback
-	}
-
-	if resp.Usage != nil {
-		usageMu.Lock()
-		usage := usageByModel["base"]
-		usage.Model = "base"
-		usage.PromptTokens += resp.Usage.PromptTokens
-		usage.CompletionTokens += resp.Usage.CompletionTokens
-		usage.TotalTokens += resp.Usage.TotalTokens
-		usageByModel["base"] = usage
-		usageMu.Unlock()
-	}
-
-	if len(resp.Choices) == 0 {
-		return fallback
-	}
-	summary := strings.TrimSpace(resp.Choices[0].Message.Content)
-	if summary == "" {
-		return fallback
-	}
-	return summary
 }
 
 func (a *AgentLoop) chatCompletionWithFallback(ctx context.Context, llmReq ChatCompletionRequest, req LoopRequest) (*ChatCompletionResponse, string, error) {
@@ -1005,6 +906,9 @@ func (a *AgentLoop) executeToolCall(ctx context.Context, eventCh chan<- SSEEvent
 	}
 	if tc.Function.Name == loadSkillToolName && req.LoadSkill != nil {
 		return a.executeLoadSkill(ctx, tc, req)
+	}
+	if tc.Function.Name == readArtifactToolName {
+		return a.executeReadArtifact(tc, req)
 	}
 	if it, ok := req.internalTool(tc.Function.Name); ok {
 		return a.executeInternalTool(ctx, tc, it)
