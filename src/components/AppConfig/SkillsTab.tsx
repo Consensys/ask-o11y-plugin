@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, FieldSet, Spinner, Switch, useTheme2 } from '@grafana/ui';
+import { Alert, Button, Spinner, Switch, useTheme2 } from '@grafana/ui';
 import { listSkillsWithContent, type SkillInfo } from '../../services/skillsClient';
 import { testIds } from '../testIds';
 import type { SkillEntry } from '../../types/plugin';
@@ -116,27 +116,27 @@ export function SkillsTab({ savedEntries, onSaveEntries, focusSkill, onFocusCons
 
   if (loadError) {
     return (
-      <FieldSet label="Skills">
+      <div>
         <Alert title="Failed to load skills" severity="error">
           {loadError}
         </Alert>
-      </FieldSet>
+      </div>
     );
   }
 
   if (!skills) {
     return (
-      <FieldSet label="Skills">
+      <div>
         <div className="flex items-center gap-2 text-secondary text-sm">
           <Spinner />
           <span>Loading skills...</span>
         </div>
-      </FieldSet>
+      </div>
     );
   }
 
   return (
-    <FieldSet label="Skills" data-testid={testIds.appConfig.skills.section}>
+    <div data-testid={testIds.appConfig.skills.section}>
       <p className="text-sm text-secondary mb-4">
         Skills are modular SKILL.md instruction sets (Agent Skills format) the assistant activates per request —
         explicitly from the chat input slash commands, automatically via trigger keywords, or on demand through its
@@ -258,6 +258,6 @@ export function SkillsTab({ savedEntries, onSaveEntries, focusSkill, onFocusCons
           onDismiss={() => setEditing(null)}
         />
       )}
-    </FieldSet>
+    </div>
   );
 }

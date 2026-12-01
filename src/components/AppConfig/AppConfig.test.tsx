@@ -212,12 +212,21 @@ describe('Components/AppConfig', () => {
     expect(screen.queryByTestId(testIds.appConfig.maxTotalTokens)).not.toBeInTheDocument();
   });
 
+  test.each(['Skills', 'Workflows', 'System prompt'])(
+    'renders %s without repeating the tab label as a heading',
+    (label) => {
+      render(<AppConfig {...props} />);
+      openSettingsTab(label);
+      expect(screen.queryByRole('heading', { name: label })).not.toBeInTheDocument();
+    }
+  );
+
   test('restores the active settings tab from session storage', () => {
     window.sessionStorage.setItem(SETTINGS_TAB_STORAGE_KEY, 'prompts');
 
     render(<AppConfig {...props} />);
 
-    expect(screen.getByRole('group', { name: /prompt templates/i })).toBeInTheDocument();
+    expect(screen.getByTestId(testIds.appConfig.settingsTabPanel('prompts'))).toBeInTheDocument();
     expect(screen.queryByTestId(testIds.appConfig.maxTotalTokens)).not.toBeInTheDocument();
   });
 

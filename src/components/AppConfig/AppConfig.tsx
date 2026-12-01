@@ -4,7 +4,6 @@ import { AppPluginMeta, PluginConfigPageProps, PluginMeta } from '@grafana/data'
 import { config, getBackendSrv, locationService } from '@grafana/runtime';
 import {
   Alert,
-  FieldSet,
   Spinner,
   Tab,
   TabsBar,
@@ -1227,7 +1226,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
         {activeTab === 'workflows' && <WorkflowsTab onEditPrompt={handleEditPrompt} />}
 
         {activeTab === 'prompts' && promptDefaults && (
-          <FieldSet label="Prompt Templates">
+          <div>
             <p className="text-sm text-secondary mb-3">
               Customize the base system prompt used across all conversations. Templates use Go text/template syntax.
               Domain workflows live in skills — edit them in the Skills tab.
@@ -1247,16 +1246,16 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
               onSave={(value) => savePrompt('defaultSystemPrompt', value)}
               testIdPrefix={testIds.appConfig.promptEditor.system}
             />
-          </FieldSet>
+          </div>
         )}
 
         {activeTab === 'prompts' && !promptDefaults && (
-          <FieldSet label="Prompt Templates">
+          <div>
             <div className="flex items-center gap-2 text-secondary text-sm">
               <Spinner />
               <span>Loading prompt templates...</span>
             </div>
-          </FieldSet>
+          </div>
         )}
 
         {activeTab === 'display' && (
