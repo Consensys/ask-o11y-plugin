@@ -1,12 +1,12 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { of, throwError } from 'rxjs';
 import { PluginType } from '@grafana/data';
 import AppConfig, { AppConfigProps } from './AppConfig';
 import { testIds } from 'components/testIds';
 import { getPluginStorageKey } from '../../utils/storageKeys';
 import type { AppPluginSettings } from '../../types/plugin';
-import { SETTINGS_GROUPS, SETTINGS_TABS } from '../Settings/settingsTabs';
+import { SETTINGS_TABS } from '../Settings/settingsTabs';
 
 const SETTINGS_TAB_STORAGE_KEY = getPluginStorageKey('settings.activeTab');
 
@@ -17,13 +17,7 @@ function openSettingsTab(label: string) {
   if (!tab) {
     throw new Error(`unknown settings tab: ${label}`);
   }
-  const group = SETTINGS_GROUPS.find((candidate) => candidate.tabs.includes(tab.id));
-  if (group) {
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${group.label}`) }));
-  }
-  if (!group || group.tabs[0] !== tab.id) {
-    fireEvent.click(screen.getByTestId(testIds.appConfig.settingsTab(tab.id)));
-  }
+  fireEvent.click(screen.getByTestId(testIds.appConfig.settingsTab(tab.id)));
 }
 
 type FetchOptions = { url?: string; method?: string; data?: unknown };
@@ -118,36 +112,30 @@ describe('Components/AppConfig', () => {
     } as unknown as AppConfigProps;
   });
 
-  test('renders the "LLM Settings" fieldset with max tokens input and the single general save button', () => {
-    const plugin = { meta: { ...props.plugin.meta, enabled: false } };
-
-    // @ts-ignore - We don't need to provide `addConfigPage()` and `setChannelSupport()` for these tests
-    render(<AppConfig plugin={plugin} query={props.query} />);
-
-    expect(screen.queryByRole('group', { name: /llm settings/i })).toBeInTheDocument();
-    expect(screen.queryByTestId(testIds.appConfig.maxTotalTokens)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /save general settings/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /save llm settings/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /save display settings/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/maximum: 1000000, default: 64000/i)).toBeInTheDocument();
-  });
-
-  test('renders settings tabs and scopes MCP controls to the MCP tab', () => {
+  test('puts the token budget in the Runtime section and keeps Display free of it', () => {
     render(<AppConfig {...props} />);
 
-    for (const group of SETTINGS_GROUPS) {
-      expect(screen.getByRole('button', { name: new RegExp(`^${group.label}`) })).toBeInTheDocument();
+    // Display is the first tab of the first group.
+    expect(screen.queryByTestId(testIds.appConfig.maxTotalTokens)).not.toBeInTheDocument();
+
+    openSettingsTab('Runtime');
+
+    expect(screen.getByRole('region', { name: /tool discovery/i })).toBeInTheDocument();
+    expect(screen.getByTestId(testIds.appConfig.maxTotalTokens)).toBeInTheDocument();
+    expect(screen.getByText(/maximum: 1000000, default: 64000/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /save changes/i })).toBeInTheDocument();
+  });
+
+  test('renders one tab row with every section, and scopes each section to its tab', () => {
+    render(<AppConfig {...props} />);
+
+    for (const tab of SETTINGS_TABS) {
+      expect(screen.getByTestId(testIds.appConfig.settingsTab(tab.id))).toBeInTheDocument();
     }
-    // Only the open group's tabs render; the others appear when their group opens.
-    expect(screen.getByText('General')).toBeInTheDocument();
-    expect(screen.getByText('Prompts')).toBeInTheDocument();
-    expect(screen.queryByText('MCP')).not.toBeInTheDocument();
-    expect(screen.queryByText('Service Graph')).not.toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: /mcp servers/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId(testIds.appConfig.maxTotalTokens)).not.toBeInTheDocument();
 
-    openSettingsTab('MCP');
+    openSettingsTab('MCP servers');
 
-    expect(screen.getByRole('group', { name: /mcp servers/i })).toBeInTheDocument();
     expect(screen.queryByTestId(testIds.appConfig.maxTotalTokens)).not.toBeInTheDocument();
     expect(window.sessionStorage.getItem(SETTINGS_TAB_STORAGE_KEY)).toBe('mcp');
   });
@@ -157,79 +145,71 @@ describe('Components/AppConfig', () => {
 
     expect(screen.queryByTestId(testIds.appConfig.unsavedChangesNotice)).not.toBeInTheDocument();
 
+    openSettingsTab('Runtime');
     fireEvent.change(screen.getByTestId(testIds.appConfig.maxTotalTokens), { target: { value: '75000' } });
 
     expect(screen.getByTestId(testIds.appConfig.unsavedChangesNotice)).toHaveTextContent('Unsaved changes');
-    expect(screen.getByText('General *')).toBeInTheDocument();
+    expect(screen.getByText('Runtime *')).toBeInTheDocument();
 
-    openSettingsTab('MCP');
+    openSettingsTab('MCP servers');
 
     expect(screen.queryByTestId(testIds.appConfig.unsavedChangesNotice)).not.toBeInTheDocument();
-    // General belongs to another group, so its dirty state shows on that group's pill.
-    expect(screen.getByRole('button', { name: /^Assistant \*/ })).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId(testIds.appConfig.addMcpServerButton));
 
     expect(screen.getByTestId(testIds.appConfig.unsavedChangesNotice)).toHaveTextContent('Unsaved changes');
-    expect(screen.getByText('MCP *')).toBeInTheDocument();
+    expect(screen.getByText('MCP servers *')).toBeInTheDocument();
   });
 
-  test('renders the four settings groups in order and puts every tab in exactly one group', () => {
+  test('renders the seven sections in one row, in registry order', () => {
     render(<AppConfig {...props} />);
 
-    const rail = screen.getByRole('group', { name: /settings groups/i });
-    const groupLabels = within(rail)
-      .getAllByRole('button')
-      .map((button) => button.textContent);
-
-    expect(groupLabels).toEqual(['Assistant', 'Agent', 'Tools', 'Knowledge']);
-    expect(SETTINGS_GROUPS.map((group) => group.id)).toEqual(['assistant', 'agent', 'tools', 'knowledge']);
-
-    const groupedTabs = SETTINGS_GROUPS.flatMap((group) => group.tabs);
-    expect(groupedTabs).toHaveLength(SETTINGS_TABS.length);
-    expect(new Set(groupedTabs).size).toBe(SETTINGS_TABS.length);
-    expect([...groupedTabs].sort()).toEqual(SETTINGS_TABS.map((tab) => tab.id).sort());
+    const tabs = screen.getAllByRole('tab').map((element) => element.textContent);
+    expect(tabs).toEqual(SETTINGS_TABS.map((tab) => tab.label));
+    expect(screen.queryByRole('group', { name: /settings groups/i })).not.toBeInTheDocument();
   });
 
-  test('marks a group with an asterisk when one of its tabs is dirty', () => {
+  test('marks the Runtime tab with an asterisk when it is dirty', () => {
     const { container } = render(<AppConfig {...props} />);
 
-    expect(screen.queryByText('Assistant *')).not.toBeInTheDocument();
+    expect(screen.queryByText('Runtime *')).not.toBeInTheDocument();
 
+    openSettingsTab('Runtime');
     fireEvent.change(screen.getByTestId(testIds.appConfig.maxTotalTokens), { target: { value: '75000' } });
 
-    expect(screen.getByText('Assistant *')).toBeInTheDocument();
-    expect(screen.getByText('General *')).toBeInTheDocument();
+    expect(screen.getByText('Runtime *')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Agent'));
+    // A second dirty control in the same tab keeps the marker.
     fireEvent.change(container.querySelector('input[name="maxParallelToolCalls"]') as HTMLInputElement, {
       target: { value: '8' },
     });
 
-    expect(screen.getByText('Agent *')).toBeInTheDocument();
-    expect(screen.getByText('Agent Runtime *')).toBeInTheDocument();
-    expect(screen.getByText('Assistant *')).toBeInTheDocument();
+    expect(screen.getByText('Runtime *')).toBeInTheDocument();
   });
 
-  test('opens a group on its first tab and leaves the active tab when the group owns it', () => {
+  test('switches sections and remembers the choice', () => {
     render(<AppConfig {...props} />);
 
-    fireEvent.click(screen.getByTestId(testIds.appConfig.settingsTab('prompts')));
-    expect(screen.getByRole('group', { name: /prompt templates/i })).toBeInTheDocument();
-
-    // Prompts already belongs to Assistant, so the click must not move the tab.
-    fireEvent.click(screen.getByText('Assistant'));
-    expect(screen.getByRole('group', { name: /prompt templates/i })).toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: /llm settings/i })).not.toBeInTheDocument();
+    openSettingsTab('System prompt');
     expect(window.sessionStorage.getItem(SETTINGS_TAB_STORAGE_KEY)).toBe('prompts');
 
-    fireEvent.click(screen.getByText('Tools'));
-    expect(screen.getByRole('group', { name: /mcp servers/i })).toBeInTheDocument();
+    openSettingsTab('MCP servers');
     expect(window.sessionStorage.getItem(SETTINGS_TAB_STORAGE_KEY)).toBe('mcp');
 
-    fireEvent.click(screen.getByText('Knowledge'));
-    expect(screen.getByRole('group', { name: /service graph/i })).toBeInTheDocument();
+    openSettingsTab('Service graph');
     expect(window.sessionStorage.getItem(SETTINGS_TAB_STORAGE_KEY)).toBe('service-graph');
+  });
+
+  test('opens the section named in the hash, including the legacy general id', () => {
+    window.location.hash = '#agent-runtime';
+    const runtime = render(<AppConfig {...props} />);
+    expect(screen.getByTestId(testIds.appConfig.maxTotalTokens)).toBeInTheDocument();
+    runtime.unmount();
+
+    window.location.hash = '#general';
+    render(<AppConfig {...props} />);
+    expect(screen.getByText('Kiosk Mode')).toBeInTheDocument();
+    expect(screen.queryByTestId(testIds.appConfig.maxTotalTokens)).not.toBeInTheDocument();
   });
 
   test('restores the active settings tab from session storage', () => {
@@ -244,7 +224,7 @@ describe('Components/AppConfig', () => {
   test('renders service graph settings and loads topology in the Service Graph tab', async () => {
     render(<AppConfig {...props} />);
 
-    openSettingsTab('Service Graph');
+    openSettingsTab('Service graph');
 
     expect(screen.getByRole('group', { name: /service graph/i })).toBeInTheDocument();
     expect(screen.getByTestId(testIds.appConfig.serviceGraphMaxNodes)).toBeInTheDocument();
@@ -255,9 +235,9 @@ describe('Components/AppConfig', () => {
   test('renders the agent runtime controls with defaults and no context management controls', () => {
     const { container } = render(<AppConfig {...props} />);
 
-    openSettingsTab('Agent Runtime');
+    openSettingsTab('Runtime');
 
-    expect(screen.getByRole('group', { name: /agent runtime/i })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /approval and execution/i })).toBeInTheDocument();
     expect(screen.getByText('Capture eval traces')).toBeInTheDocument();
 
     const inputByName = (name: string) => container.querySelector(`input[name="${name}"]`) as HTMLInputElement;
@@ -268,7 +248,7 @@ describe('Components/AppConfig', () => {
     const numberNames = Array.from(container.querySelectorAll('input[type="number"]')).map(
       (el) => el.getAttribute('name') ?? ''
     );
-    expect(numberNames).toEqual(['maxParallelToolCalls', 'toolSearchBudgetTokens']);
+    expect(numberNames).toEqual(['maxParallelToolCalls', 'maxTotalTokens', 'toolSearchBudgetTokens']);
     // The only switch left on this tab is "Capture eval traces".
     expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
     expect(screen.queryByText('Summarize evicted tool results')).not.toBeInTheDocument();
@@ -277,23 +257,23 @@ describe('Components/AppConfig', () => {
   test('marks the Agent Runtime tab dirty when a numeric runtime setting changes', () => {
     const { container } = render(<AppConfig {...props} />);
 
-    openSettingsTab('Agent Runtime');
+    openSettingsTab('Runtime');
     fireEvent.change(container.querySelector('input[name="maxParallelToolCalls"]') as HTMLInputElement, {
       target: { value: '8' },
     });
 
     expect(screen.getByTestId(testIds.appConfig.unsavedChangesNotice)).toHaveTextContent('Unsaved changes');
-    expect(screen.getByText('Agent Runtime *')).toBeInTheDocument();
+    expect(screen.getByText('Runtime *')).toBeInTheDocument();
   });
 
   test('marks the Agent Runtime tab dirty when the eval capture switch is toggled', () => {
     const { container } = render(<AppConfig {...props} />);
 
-    openSettingsTab('Agent Runtime');
+    openSettingsTab('Runtime');
     fireEvent.click(container.querySelector('input[type="checkbox"]') as HTMLInputElement);
 
     expect(screen.getByTestId(testIds.appConfig.unsavedChangesNotice)).toHaveTextContent('Unsaved changes');
-    expect(screen.getByText('Agent Runtime *')).toBeInTheDocument();
+    expect(screen.getByText('Runtime *')).toBeInTheDocument();
   });
 
   test('renders the Workflows tab from its own admin route, not from plugin settings', async () => {
@@ -342,13 +322,29 @@ describe('Components/AppConfig', () => {
     expect(mockFetch.mock.calls.some(([options]) => options.url?.endsWith('/settings'))).toBe(false);
   });
 
-  test('saves the whole General tab in one payload', () => {
+  test('saves the Display section on its own', () => {
     render(<AppConfig {...props} />);
 
-    fireEvent.change(screen.getByTestId(testIds.appConfig.maxTotalTokens), { target: { value: '90000' } });
     fireEvent.click(screen.getByTestId(testIds.appConfig.kioskModeToggle));
     fireEvent.click(screen.getByText('Left'));
-    fireEvent.click(screen.getByRole('button', { name: /save general settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    const posts = mockFetch.mock.calls
+      .map(([options]: [FetchOptions]) => options)
+      .filter((options) => options.url?.endsWith('/settings') && options.method === 'POST');
+    expect(posts).toHaveLength(1);
+    const jsonData = (posts[0].data as { jsonData: AppPluginSettings }).jsonData;
+    expect(jsonData.kioskModeEnabled).toBe(false);
+    expect(jsonData.chatPanelPosition).toBe('left');
+    expect(jsonData.maxTotalTokens).toBeUndefined();
+  });
+
+  test('saves the Runtime section with the token budget', () => {
+    render(<AppConfig {...props} />);
+
+    openSettingsTab('Runtime');
+    fireEvent.change(screen.getByTestId(testIds.appConfig.maxTotalTokens), { target: { value: '90000' } });
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
 
     const posts = mockFetch.mock.calls
       .map(([options]: [FetchOptions]) => options)
@@ -356,16 +352,16 @@ describe('Components/AppConfig', () => {
     expect(posts).toHaveLength(1);
     const jsonData = (posts[0].data as { jsonData: AppPluginSettings }).jsonData;
     expect(jsonData.maxTotalTokens).toBe(90000);
-    expect(jsonData.kioskModeEnabled).toBe(false);
-    expect(jsonData.chatPanelPosition).toBe('left');
+    expect(jsonData.kioskModeEnabled).toBeUndefined();
   });
 
-  test('blocks a general save when the token budget is out of range', () => {
+  test('blocks the Runtime save when the token budget is out of range', () => {
     render(<AppConfig {...props} />);
 
+    openSettingsTab('Runtime');
     fireEvent.change(screen.getByTestId(testIds.appConfig.maxTotalTokens), { target: { value: '9999999' } });
 
-    expect(screen.getByRole('button', { name: /save general settings/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled();
     expect(screen.getByText(/token limit must be between 1000 and 1000000/i)).toBeInTheDocument();
     expect(mockFetch.mock.calls.some(([options]) => options.method === 'POST')).toBe(false);
   });
@@ -378,7 +374,7 @@ describe('Components/AppConfig', () => {
     } as AppPluginSettings;
 
     render(<AppConfig {...props} />);
-    openSettingsTab('MCP');
+    openSettingsTab('MCP servers');
     fireEvent.click(screen.getByTestId(testIds.appConfig.mcpServerAdvancedToggle('srv-0')));
     fireEvent.change(screen.getByTestId(testIds.appConfig.mcpServerTimeoutInput('srv-0')), {
       target: { value: '90' },
@@ -400,7 +396,7 @@ describe('Components/AppConfig', () => {
 
   test('blocks the MCP save when an enabled server has no URL, and allows a disabled one', () => {
     render(<AppConfig {...props} />);
-    openSettingsTab('MCP');
+    openSettingsTab('MCP servers');
     fireEvent.click(screen.getByTestId(testIds.appConfig.addMcpServerButton));
 
     fireEvent.click(screen.getByRole('button', { name: /save mcp servers/i }));
@@ -417,7 +413,7 @@ describe('Components/AppConfig', () => {
     } as AppPluginSettings;
 
     render(<AppConfig {...props} />);
-    openSettingsTab('MCP');
+    openSettingsTab('MCP servers');
     fireEvent.click(screen.getByTestId(testIds.appConfig.mcpServerAdvancedToggle('srv-1')));
     fireEvent.change(screen.getByTestId(testIds.appConfig.mcpServerTimeoutInput('srv-1')), {
       target: { value: '4000' },
@@ -466,7 +462,7 @@ describe('Components/AppConfig', () => {
     });
 
     render(<AppConfig {...props} />);
-    openSettingsTab('MCP');
+    openSettingsTab('MCP servers');
     fireEvent.click(screen.getByTestId(testIds.appConfig.mcpServerAdvancedToggle('srv-1')));
     fireEvent.click(screen.getByTestId(testIds.appConfig.mcpServerAddHeaderButton('srv-1')));
     fireEvent.change(screen.getByTestId(testIds.appConfig.mcpServerHeaderKeyInput('srv-1', 0)), {
@@ -502,13 +498,13 @@ describe('Components/AppConfig', () => {
     expect(
       (screen.getByTestId(testIds.appConfig.mcpServerHeaderValueInput('srv-1', 0)) as HTMLInputElement).value
     ).toBe('s3cret-token');
-    expect(screen.getByText('MCP *')).toBeInTheDocument();
+    expect(screen.getByText('MCP servers *')).toBeInTheDocument();
     expect(screen.getByTestId(testIds.appConfig.unsavedChangesNotice)).toHaveTextContent('Unsaved changes');
   });
 
   test('Tools Apply on an unsaved new server writes nothing and asks for a save first', async () => {
     render(<AppConfig {...props} />);
-    openSettingsTab('MCP');
+    openSettingsTab('MCP servers');
     fireEvent.click(screen.getByTestId(testIds.appConfig.addMcpServerButton));
     fireEvent.change(screen.getByPlaceholderText('https://mcp-server.example.com'), {
       target: { value: 'https://mcp.example.com/mcp' },
@@ -609,7 +605,7 @@ describe('Components/AppConfig', () => {
     });
 
     render(<AppConfig {...props} />);
-    openSettingsTab('MCP');
+    openSettingsTab('MCP servers');
     fireEvent.click(screen.getByTestId(testIds.appConfig.manageToolsButton('srv-1')));
     const toolSwitch = await screen.findByLabelText('Toggle tool_a');
     fireEvent.click(toolSwitch);
@@ -640,7 +636,7 @@ describe('Components/AppConfig', () => {
 
   test('auto-save sessions is off by default and saves true when enabled', () => {
     render(<AppConfig {...props} />);
-    openSettingsTab('Service Graph');
+    openSettingsTab('Service graph');
 
     const autoSave = screen.getByTestId(testIds.appConfig.graphitiAutoSaveToggle);
     expect(autoSave).not.toBeChecked();
@@ -665,13 +661,14 @@ describe('Components/AppConfig', () => {
     });
     try {
       render(<AppConfig {...props} />);
+      openSettingsTab('Runtime');
 
       fireEvent.change(screen.getByTestId(testIds.appConfig.maxTotalTokens), { target: { value: '75000' } });
-      expect(screen.getByText('General *')).toBeInTheDocument();
+      expect(screen.getByText('Runtime *')).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: /save general settings/i }));
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
 
-      await waitFor(() => expect(screen.queryByText('General *')).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByText('Runtime *')).not.toBeInTheDocument());
       expect(reload).not.toHaveBeenCalled();
     } finally {
       Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
@@ -681,17 +678,19 @@ describe('Components/AppConfig', () => {
   test('keeps unsaved edits in another section after a save', async () => {
     render(<AppConfig {...props} />);
 
+    openSettingsTab('Runtime');
     fireEvent.change(screen.getByTestId(testIds.appConfig.maxTotalTokens), { target: { value: '75000' } });
 
-    openSettingsTab('MCP');
+    openSettingsTab('MCP servers');
     fireEvent.click(screen.getByTestId(testIds.appConfig.addMcpServerButton));
-    expect(screen.getByText('MCP *')).toBeInTheDocument();
+    expect(screen.getByText('MCP servers *')).toBeInTheDocument();
 
-    openSettingsTab('General');
-    fireEvent.click(screen.getByRole('button', { name: /save general settings/i }));
+    openSettingsTab('Runtime');
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
 
-    await waitFor(() => expect(screen.queryByText('General *')).not.toBeInTheDocument());
-    expect(screen.getByRole('button', { name: /^Tools \*/ })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Runtime *')).not.toBeInTheDocument());
+    // The MCP edits were never written, so they stay dirty.
+    expect(screen.getByText('MCP servers *')).toBeInTheDocument();
   });
 
   test('keeps the values and the dirty marker when the write fails', async () => {
@@ -703,22 +702,25 @@ describe('Components/AppConfig', () => {
     });
 
     render(<AppConfig {...props} />);
+    openSettingsTab('Runtime');
 
     fireEvent.change(screen.getByTestId(testIds.appConfig.maxTotalTokens), { target: { value: '75000' } });
-    fireEvent.click(screen.getByRole('button', { name: /save general settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
 
     await waitFor(() =>
       expect(mockFetch.mock.calls.some(([options]: [FetchOptions]) => options.method === 'POST')).toBe(true)
     );
     expect(screen.getByTestId(testIds.appConfig.maxTotalTokens)).toHaveValue(75000);
-    expect(screen.getByText('General *')).toBeInTheDocument();
+    expect(screen.getByText('Runtime *')).toBeInTheDocument();
+    expect(screen.getByText('Forbidden')).toBeInTheDocument();
   });
 
   test('re-reads the settings after a successful save', async () => {
     render(<AppConfig {...props} />);
+    openSettingsTab('Runtime');
 
     fireEvent.change(screen.getByTestId(testIds.appConfig.maxTotalTokens), { target: { value: '75000' } });
-    fireEvent.click(screen.getByRole('button', { name: /save general settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
 
     await waitFor(() =>
       expect(

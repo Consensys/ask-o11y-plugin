@@ -4,7 +4,7 @@ import { of } from 'rxjs';
 import { PluginType } from '@grafana/data';
 import AppConfig, { AppConfigProps } from './AppConfig';
 import { testIds } from 'components/testIds';
-import { SETTINGS_GROUPS, SETTINGS_TABS, type SettingsTab } from '../Settings/settingsTabs';
+import { SETTINGS_TABS, type SettingsTab } from '../Settings/settingsTabs';
 
 type FetchOptions = { url?: string; method?: string; data?: unknown };
 
@@ -50,7 +50,7 @@ jest.mock('../ServiceGraph/ServiceGraphScene', () => ({
  * this fixture; their own suites cover them.
  */
 const INVENTORY: Record<SettingsTab, string[]> = {
-  general: ['Kiosk Mode', 'Left', 'Max Total Tokens', 'Right'],
+  display: ['Kiosk Mode', 'Left', 'Right'],
   'agent-runtime': [
     'Always include tools',
     'Auto',
@@ -58,6 +58,7 @@ const INVENTORY: Record<SettingsTab, string[]> = {
     'Discovery threshold (tokens)',
     'Gate writes and external actions',
     'Max parallel tool calls',
+    'Max Total Tokens',
     'Mode',
     'Off',
     'Off',
@@ -96,10 +97,6 @@ const INVENTORY: Record<SettingsTab, string[]> = {
 };
 
 function openSection(tabId: SettingsTab) {
-  const group = SETTINGS_GROUPS.find((candidate) => candidate.tabs.includes(tabId));
-  if (group) {
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${group.label}`) }));
-  }
   fireEvent.click(screen.getByTestId(testIds.appConfig.settingsTab(tabId)));
 }
 
@@ -161,8 +158,5 @@ describe('settings section registry', () => {
     expect(new Set(SETTINGS_TABS.map((tab) => tab.id)).size).toBe(7);
   });
 
-  it('partitions every section into exactly one group', () => {
-    const grouped = SETTINGS_GROUPS.flatMap((group) => group.tabs);
-    expect(grouped.slice().sort()).toEqual(SETTINGS_TABS.map((tab) => tab.id).sort());
-  });
+
 });

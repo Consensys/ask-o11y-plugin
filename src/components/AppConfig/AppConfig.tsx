@@ -12,7 +12,6 @@ import {
   FieldSet,
   Icon,
   Input,
-  RadioButtonGroup,
   Spinner,
   Switch,
   Tab,
@@ -31,7 +30,18 @@ import type { AppPluginSettings, MCPServerConfig, SkillEntry } from '../../types
 import { AgentTopologyResponse, getAgentTopology } from '../../services/agentTopologyClient';
 import { ServiceGraphScene } from '../ServiceGraph/ServiceGraphScene';
 import { getPluginStorageKey } from '../../utils/storageKeys';
-import { isSettingsTab, SETTINGS_GROUPS, SETTINGS_TABS, type SettingsTab } from '../Settings/settingsTabs';
+import { resolveSettingsTab, SETTINGS_TABS, type SettingsTab } from '../Settings/settingsTabs';
+import { DisplaySection } from './sections/DisplaySection';
+import { RuntimeSection } from './sections/RuntimeSection';
+import {
+  DEFAULT_MAX_TOTAL_TOKENS,
+  DEFAULT_TOOL_SEARCH_BUDGET_TOKENS,
+  DEFAULT_TOOL_SEARCH_MODE,
+  MAX_TOTAL_TOKENS,
+  MIN_TOTAL_TOKENS,
+  TOOL_SEARCH_BUDGET_TOKENS_LIMIT,
+} from './sections/constants';
+import type { SectionSaveState, SettingsFormState } from './sections/types';
 import { setPluginSettings } from '../../services/pluginSettings';
 import { fetchPluginSettings } from '../../services/pluginSettingsClient';
 
@@ -85,36 +95,7 @@ function getCollisionId(key: string): string | null {
   return null;
 }
 
-type State = {
-  maxTotalTokens: number;
-  mcpServers: MCPServerConfig[];
-  useBuiltInMCP: boolean;
-  builtInMCPAvailable: boolean | null;
-  builtInMCPToolSelections: Record<string, boolean>;
-  useLocalGrafanaURL: boolean;
-  localGrafanaPort: number;
-  expandedAdvanced: Set<string>;
-  kioskModeEnabled: boolean;
-  chatPanelPosition: 'left' | 'right';
-  defaultSystemPrompt: string;
-  graphitiScanInterval: string;
-  graphitiConnected: boolean | null;
-  graphitiDiscovering: boolean;
-  graphitiRunId: string | null;
-  graphitiToolCount: number;
-  graphitiError: string | null;
-  serviceGraphMaxNodes: number;
-  serviceGraphMaxEdges: number;
-  graphitiAutoSaveSessionsEnabled: boolean;
-  sessionTTLDays: number;
-  graphitiEpisodeTTLDays: number;
-  approvalPolicy: string;
-  maxParallelToolCalls: number;
-  agentEvalCaptureEnabled: boolean;
-  toolSearchMode: string;
-  toolSearchBudgetTokens: number;
-  toolSearchAlwaysInclude: string;
-};
+type State = SettingsFormState;
 
 type ValidationErrors = {
   maxTotalTokens?: string;
@@ -126,9 +107,6 @@ type ValidationErrors = {
 export interface AppConfigProps extends PluginConfigPageProps<AppPluginMeta<AppPluginSettings>> {}
 
 const PROMPT_DEFAULTS_URL = '/api/plugins/consensys-asko11y-app/resources/api/prompt-defaults';
-const DEFAULT_MAX_TOTAL_TOKENS = 64000;
-const MIN_TOTAL_TOKENS = 1000;
-const MAX_TOTAL_TOKENS = 1000000;
 const BUILTIN_MCP_SERVER_ID = 'mcp-grafana';
 const DEFAULT_SERVICE_GRAPH_MAX_NODES = 100;
 const DEFAULT_SERVICE_GRAPH_MAX_EDGES = 200;
@@ -137,14 +115,6 @@ const SERVICE_GRAPH_MAX_EDGES_LIMIT = 1000;
 const DEFAULT_SESSION_TTL_DAYS = 90;
 const DEFAULT_GRAPHITI_EPISODE_TTL_DAYS = 30;
 const TTL_DAYS_LIMIT = 3650;
-const DEFAULT_TOOL_SEARCH_MODE = 'auto';
-const DEFAULT_TOOL_SEARCH_BUDGET_TOKENS = 6000;
-const TOOL_SEARCH_BUDGET_TOKENS_LIMIT = 100000;
-const TOOL_SEARCH_MODES = [
-  { label: 'Auto', value: 'auto', description: 'Turn discovery on only when the tool definitions exceed the budget' },
-  { label: 'On', value: 'on', description: 'Always discover tools on demand' },
-  { label: 'Off', value: 'off', description: 'Always send every tool definition' },
-];
 const DEFAULT_TOPOLOGY_QUERY = 'service topology dependencies incidents upstream downstream';
 const SETTINGS_TAB_STORAGE_KEY = getPluginStorageKey('settings.activeTab');
 
@@ -360,24 +330,24 @@ function getPromptValue(
 
 function getInitialSettingsTab(): SettingsTab {
   if (typeof window === 'undefined') {
-    return 'general';
+    return 'display';
   }
 
-  const hashTab = window.location.hash.replace(/^#/, '');
-  if (isSettingsTab(hashTab)) {
+  const hashTab = resolveSettingsTab(window.location.hash.replace(/^#/, ''));
+  if (hashTab) {
     return hashTab;
   }
 
   try {
-    const storedTab = window.sessionStorage.getItem(SETTINGS_TAB_STORAGE_KEY);
-    if (isSettingsTab(storedTab)) {
+    const storedTab = resolveSettingsTab(window.sessionStorage.getItem(SETTINGS_TAB_STORAGE_KEY));
+    if (storedTab) {
       return storedTab;
     }
   } catch {
     // Browser storage can be unavailable in private or embedded contexts.
   }
 
-  return 'general';
+  return 'display';
 }
 
 function rememberSettingsTab(tab: SettingsTab) {
@@ -562,11 +532,11 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       deletedSecureKeys.size > 0;
 
     return {
-      general:
-        state.maxTotalTokens !== (savedJsonData.maxTotalTokens || DEFAULT_MAX_TOTAL_TOKENS) ||
+      display:
         state.kioskModeEnabled !== (savedJsonData.kioskModeEnabled ?? true) ||
         state.chatPanelPosition !== (savedJsonData.chatPanelPosition || 'right'),
       'agent-runtime':
+        state.maxTotalTokens !== (savedJsonData.maxTotalTokens || DEFAULT_MAX_TOTAL_TOKENS) ||
         state.approvalPolicy !== (savedJsonData.approvalPolicy || 'approval-gated-writes') ||
         state.maxParallelToolCalls !== (savedJsonData.maxParallelToolCalls || 4) ||
         state.agentEvalCaptureEnabled !== (savedJsonData.agentEvalCaptureEnabled ?? false) ||
@@ -593,6 +563,39 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
   }, [deletedSecureKeys, promptDefaults, resetSecureKeys, savedJsonData, state]);
 
   const hasUnsavedChanges = Object.values(dirtyTabs).some(Boolean);
+
+  const [saveStates, setSaveStates] = useState<
+    Partial<Record<SettingsTab, { status: SectionSaveState['status']; error?: string }>>
+  >({});
+
+  // The dirty flag comes from the shared map; the status comes from the last
+  // save attempt for this section.
+  function saveStateFor(tab: SettingsTab, disabled = false): SectionSaveState {
+    const entry = saveStates[tab] ?? { status: 'idle' as const };
+    return {
+      dirty: Boolean(dirtyTabs[tab]),
+      status: entry.status,
+      error: entry.error,
+      disabled,
+      onSave: () => undefined,
+    };
+  }
+
+  function applyPatch(patch: Partial<SettingsFormState>) {
+    setState((prev) => ({ ...prev, ...patch }));
+
+    if (typeof patch.maxTotalTokens === 'number') {
+      try {
+        ValidationService.validateConfigValue('tokenLimit', patch.maxTotalTokens);
+        setValidationErrors((prev) => ({ ...prev, maxTotalTokens: undefined }));
+      } catch (error) {
+        setValidationErrors((prev) => ({
+          ...prev,
+          maxTotalTokens: error instanceof Error ? error.message : 'Invalid value',
+        }));
+      }
+    }
+  }
 
   const loadTopology = useCallback(async () => {
     setTopologyLoading(true);
@@ -640,12 +643,15 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
 
   // Writes the payload, then re-reads the settings so server-derived state
   // (secure header flags, skill overrides) stays in step without a reload.
-  async function saveSection(data: PluginUpdatePayload): Promise<void> {
+  async function saveSection(tab: SettingsTab, data: PluginUpdatePayload): Promise<void> {
+    setSaveStates((prev) => ({ ...prev, [tab]: { status: 'saving' } }));
     try {
       await updatePlugin(plugin.meta.id, data);
-    } catch {
-      // The section keeps its values and its dirty marker; Task 6 surfaces the
-      // error in the section's save bar.
+    } catch (error) {
+      setSaveStates((prev) => ({
+        ...prev,
+        [tab]: { status: 'error', error: error instanceof Error ? error.message : 'The settings could not be saved.' },
+      }));
       return;
     }
 
@@ -665,6 +671,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     } catch {
       // The write succeeded. The next mount re-reads.
     }
+    setSaveStates((prev) => ({ ...prev, [tab]: { status: 'saved' } }));
   }
 
   function onChange(event: ChangeEvent<HTMLInputElement>) {
@@ -1043,7 +1050,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       return;
     }
 
-    void saveSection({
+    void saveSection('service-graph', {
       enabled,
       pinned,
       jsonData: {
@@ -1093,7 +1100,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       return;
     }
     setValidationErrors((prev) => ({ ...prev, prompt: undefined }));
-    void saveSection({
+    void saveSection('prompts', {
       enabled,
       pinned,
       jsonData: {
@@ -1104,7 +1111,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
   }
 
   function saveSkillEntries(entries: Record<string, SkillEntry>) {
-    void saveSection({
+    void saveSection('skills', {
       enabled,
       pinned,
       jsonData: {
@@ -1114,8 +1121,20 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     });
   }
 
-  function onSubmitGeneralSettings() {
-    if (isLLMSettingsDisabled || validationErrors.maxTotalTokens) {
+  function onSubmitDisplaySettings() {
+    void saveSection('display', {
+      enabled,
+      pinned,
+      jsonData: {
+        ...savedJsonData,
+        kioskModeEnabled: state.kioskModeEnabled,
+        chatPanelPosition: state.chatPanelPosition,
+      },
+    });
+  }
+
+  function onSubmitAgentRuntimeSettings() {
+    if (isLLMSettingsDisabled || isAgentRuntimeDisabled || isToolSearchInvalid) {
       return;
     }
 
@@ -1129,28 +1148,12 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       return;
     }
 
-    void saveSection({
+    void saveSection('agent-runtime', {
       enabled,
       pinned,
       jsonData: {
         ...savedJsonData,
         maxTotalTokens: state.maxTotalTokens,
-        kioskModeEnabled: state.kioskModeEnabled,
-        chatPanelPosition: state.chatPanelPosition,
-      },
-    });
-  }
-
-  function onSubmitAgentRuntimeSettings() {
-    if (isAgentRuntimeDisabled || isToolSearchInvalid) {
-      return;
-    }
-
-    void saveSection({
-      enabled,
-      pinned,
-      jsonData: {
-        ...savedJsonData,
         approvalPolicy: state.approvalPolicy,
         maxParallelToolCalls: state.maxParallelToolCalls,
         agentEvalCaptureEnabled: state.agentEvalCaptureEnabled,
@@ -1193,66 +1196,30 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       deletedSecureKeys,
     });
 
-    void saveSection({ enabled, pinned, ...payload });
+    void saveSection('mcp', { enabled, pinned, ...payload });
   }
 
   const topologyServiceCount = topology?.nodes.filter((node) => node.type === 'service').length ?? 0;
   const topologyHasTypedNodes = topology ? topologyServiceCount !== topology.nodes.length : false;
 
-  // The tab row shows only the open group's tabs, so the group pills and the
-  // tabs are two levels of one navigation instead of two competing ones.
-  const activeGroupTabs = SETTINGS_TABS.filter((tab) =>
-    (SETTINGS_GROUPS.find((group) => group.tabs.includes(activeTab))?.tabs ?? []).includes(tab.id)
-  );
-
   return (
     <div>
-      <div className="flex items-end gap-3">
-        <div role="group" aria-label="Settings groups" className="flex shrink-0 items-center gap-1 pb-2">
-          {SETTINGS_GROUPS.map((group) => {
-            const isActiveGroup = group.tabs.includes(activeTab);
-            const groupIsDirty = group.tabs.some((tab) => dirtyTabs[tab]);
-            return (
-              <button
-                key={group.id}
-                type="button"
-                aria-current={isActiveGroup ? 'true' : undefined}
-                className={`px-2 py-0.5 text-xs rounded border cursor-pointer bg-transparent ${
-                  isActiveGroup ? 'font-medium text-primary border-strong' : 'text-secondary border-weak'
-                }`}
-                onClick={() => {
-                  // A group opens on its first tab; keep the current tab when the
-                  // group already contains it.
-                  if (!isActiveGroup) {
-                    activateSettingsTab(group.tabs[0]);
-                  }
-                }}
-              >
-                {groupIsDirty ? `${group.label} *` : group.label}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <TabsBar>
-            {activeGroupTabs.map((tab) => (
-              <Tab
-                key={tab.id}
-                label={dirtyTabs[tab.id] ? `${tab.label} *` : tab.label}
-                icon={tab.icon}
-                active={activeTab === tab.id}
-                tooltip={dirtyTabs[tab.id] ? 'Unsaved changes' : undefined}
-                data-testid={testIds.appConfig.settingsTab(tab.id)}
-                onChangeTab={(event) => {
-                  event.preventDefault();
-                  activateSettingsTab(tab.id);
-                }}
-              />
-            ))}
-          </TabsBar>
-        </div>
-      </div>
+      <TabsBar>
+        {SETTINGS_TABS.map((tab) => (
+          <Tab
+            key={tab.id}
+            label={dirtyTabs[tab.id] ? `${tab.label} *` : tab.label}
+            icon={tab.icon}
+            active={activeTab === tab.id}
+            tooltip={dirtyTabs[tab.id] ? 'Unsaved changes' : undefined}
+            data-testid={testIds.appConfig.settingsTab(tab.id)}
+            onChangeTab={(event) => {
+              event.preventDefault();
+              activateSettingsTab(tab.id);
+            }}
+          />
+        ))}
+      </TabsBar>
 
       {dirtyTabs[activeTab] && (
         <Alert
@@ -1266,139 +1233,21 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       )}
 
       <div className="mt-4" data-testid={testIds.appConfig.settingsTabPanel(activeTab)}>
-        {activeTab === 'general' && (
-          <FieldSet label="LLM Settings">
-            <Field
-              label="Max Total Tokens"
-              description={`Maximum prompt-plus-completion budget per LLM call (minimum: ${MIN_TOTAL_TOKENS}, maximum: ${MAX_TOTAL_TOKENS}, default: ${DEFAULT_MAX_TOTAL_TOKENS}). Set this to your model's context window; a larger value causes context-length errors.`}
-              invalid={!!validationErrors.maxTotalTokens}
-              error={validationErrors.maxTotalTokens}
-            >
-              <Input
-                width={60}
-                name="maxTotalTokens"
-                id="config-max-tokens"
-                data-testid={testIds.appConfig.maxTotalTokens}
-                type="number"
-                value={state.maxTotalTokens}
-                placeholder={String(DEFAULT_MAX_TOTAL_TOKENS)}
-                min={MIN_TOTAL_TOKENS}
-                max={MAX_TOTAL_TOKENS}
-                onChange={onChange}
-                invalid={!!validationErrors.maxTotalTokens}
-              />
-            </Field>
-          </FieldSet>
-        )}
-
         {activeTab === 'agent-runtime' && (
-          <FieldSet label="Agent Runtime">
-            <Field
-              label="Approval policy"
-              description="Controls whether risky tool calls pause until the user approves them. When off, risky tool calls run without an approval prompt."
-            >
-              <RadioButtonGroup
-                value={state.approvalPolicy}
-                onChange={(value) => setState({ ...state, approvalPolicy: value })}
-                options={[
-                  { label: 'Gate writes and external actions', value: 'approval-gated-writes' },
-                  { label: 'Off', value: 'off' },
-                ]}
-              />
-            </Field>
-
-            <Field
-              label="Max parallel tool calls"
-              description="Bounds the tool calls that run concurrently when the model emits several calls in one turn (default: 4)."
-              className="mt-2"
-              invalid={isAgentRuntimeDisabled}
-              error={isAgentRuntimeDisabled ? 'Enter a value from 1 to 16' : undefined}
-            >
-              <Input
-                width={20}
-                name="maxParallelToolCalls"
-                type="number"
-                min={1}
-                max={16}
-                value={state.maxParallelToolCalls}
-                onChange={onChange}
-                invalid={isAgentRuntimeDisabled}
-              />
-            </Field>
-
-            <Field
-              label="Capture eval traces"
-              description="Stores experimental eval inputs and scores when eval routes are enabled."
-              className="mt-2"
-            >
-              <Switch
-                value={state.agentEvalCaptureEnabled}
-                onChange={(e) => setState({ ...state, agentEvalCaptureEnabled: e.currentTarget.checked })}
-              />
-            </Field>
-
-            <FieldSet label="Tool discovery">
-              <Field
-                label="Mode"
-                description="Without discovery every MCP tool definition is sent with every request, which costs tokens per tool. Discovery sends one small search_tools tool and activates only the tools the model asks for."
-              >
-                <div data-testid={testIds.appConfig.toolSearchMode}>
-                  <RadioButtonGroup
-                    options={TOOL_SEARCH_MODES.map(({ label, value }) => ({ label, value }))}
-                    value={state.toolSearchMode}
-                    onChange={(value) => setState({ ...state, toolSearchMode: value })}
-                  />
-                </div>
-              </Field>
-
-              {state.toolSearchMode === 'auto' && (
-                <Field
-                  label="Discovery threshold (tokens)"
-                  description={`Discovery turns on only when the tool definitions exceed this many tokens (default: ${DEFAULT_TOOL_SEARCH_BUDGET_TOKENS})`}
-                  className="mt-2"
-                  invalid={
-                    state.toolSearchBudgetTokens < 1 || state.toolSearchBudgetTokens > TOOL_SEARCH_BUDGET_TOKENS_LIMIT
-                  }
-                  error={`Enter a value from 1 to ${TOOL_SEARCH_BUDGET_TOKENS_LIMIT}`}
-                >
-                  <Input
-                    width={20}
-                    name="toolSearchBudgetTokens"
-                    type="number"
-                    min={1}
-                    max={TOOL_SEARCH_BUDGET_TOKENS_LIMIT}
-                    value={state.toolSearchBudgetTokens}
-                    onChange={onChange}
-                    data-testid={testIds.appConfig.toolSearchBudget}
-                    invalid={
-                      state.toolSearchBudgetTokens < 1 || state.toolSearchBudgetTokens > TOOL_SEARCH_BUDGET_TOKENS_LIMIT
-                    }
-                  />
-                </Field>
-              )}
-
-              <Field
-                label="Always include tools"
-                description="Comma-separated tool names, or prefixes ending in *, that are sent even when discovery is on. Leave empty to discover every tool."
-                className="mt-2"
-              >
-                <Input
-                  width={60}
-                  name="toolSearchAlwaysInclude"
-                  value={state.toolSearchAlwaysInclude}
-                  onChange={onChange}
-                  placeholder="alerting_rules_read, mcp-grafana_*"
-                  data-testid={testIds.appConfig.toolSearchAlwaysInclude}
-                />
-              </Field>
-            </FieldSet>
-
-            <div className="mt-3">
-              <Button onClick={onSubmitAgentRuntimeSettings} disabled={isAgentRuntimeDisabled || isToolSearchInvalid}>
-                Save agent runtime
-              </Button>
-            </div>
-          </FieldSet>
+          <RuntimeSection
+            approvalPolicy={state.approvalPolicy}
+            maxParallelToolCalls={state.maxParallelToolCalls}
+            agentEvalCaptureEnabled={state.agentEvalCaptureEnabled}
+            maxTotalTokens={state.maxTotalTokens}
+            maxTotalTokensError={validationErrors.maxTotalTokens}
+            toolSearchMode={state.toolSearchMode}
+            toolSearchBudgetTokens={state.toolSearchBudgetTokens}
+            toolSearchAlwaysInclude={state.toolSearchAlwaysInclude}
+            toolSearchInvalid={isToolSearchInvalid}
+            validationDisabled={isAgentRuntimeDisabled}
+            onChange={applyPatch}
+            save={{ ...saveStateFor('agent-runtime', isLLMSettingsDisabled || isAgentRuntimeDisabled), onSave: onSubmitAgentRuntimeSettings }}
+          />
         )}
 
         {activeTab === 'mcp' && (
@@ -1785,46 +1634,13 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
           </FieldSet>
         )}
 
-        {activeTab === 'general' && (
-          <FieldSet label="Display Settings" data-testid={testIds.appConfig.displaySettings}>
-            <Field
-              label="Kiosk Mode"
-              description="When enabled, embedded Grafana pages hide navigation bars for a cleaner view"
-              data-testid={testIds.appConfig.kioskModeField}
-            >
-              <Switch
-                value={state.kioskModeEnabled}
-                onChange={(e) => setState({ ...state, kioskModeEnabled: e.currentTarget.checked })}
-                data-testid={testIds.appConfig.kioskModeToggle}
-              />
-            </Field>
-
-            <Field
-              label="Chat Panel Position"
-              description="Choose where the chat panel appears when displaying Grafana pages"
-              data-testid={testIds.appConfig.chatPanelPositionField}
-            >
-              <RadioButtonGroup
-                value={state.chatPanelPosition}
-                options={[
-                  { label: 'Left', value: 'left' as const },
-                  { label: 'Right', value: 'right' as const },
-                ]}
-                onChange={(value) => setState({ ...state, chatPanelPosition: value })}
-              />
-            </Field>
-
-            <div className="mt-4">
-              <Button
-                onClick={onSubmitGeneralSettings}
-                variant="primary"
-                disabled={isLLMSettingsDisabled || !!validationErrors.maxTotalTokens}
-                data-testid={testIds.appConfig.submit}
-              >
-                Save general settings
-              </Button>
-            </div>
-          </FieldSet>
+        {activeTab === 'display' && (
+          <DisplaySection
+            kioskModeEnabled={state.kioskModeEnabled}
+            chatPanelPosition={state.chatPanelPosition}
+            onChange={applyPatch}
+            save={{ ...saveStateFor('display'), onSave: onSubmitDisplaySettings }}
+          />
         )}
 
         {activeTab === 'service-graph' && (
