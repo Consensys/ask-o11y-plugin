@@ -4,11 +4,19 @@ import { AppRootProps } from '@grafana/data';
 import { AppLoader } from '../AppLoader';
 import Home from '../../pages/Home';
 import SharedSession from '../../pages/SharedSession';
+import { getPluginSettings, seedPluginSettings, subscribePluginSettings } from '../../services/pluginSettings';
 import type { AppPluginSettings } from '../../types/plugin';
 
 function App(props: AppRootProps<AppPluginSettings>) {
-  const pluginSettings = props.meta.jsonData || {};
+  // Seed the shared store once from boot data, then read it. After a settings
+  // save, boot data is stale; the store holds the newer value and notifies.
+  const [pluginSettings, setPluginSettings] = useState<AppPluginSettings>(() => {
+    seedPluginSettings(props.meta.jsonData || {});
+    return getPluginSettings();
+  });
   const [i18nReady, setI18nReady] = useState(false);
+
+  useEffect(() => subscribePluginSettings(() => setPluginSettings(getPluginSettings())), []);
 
   useEffect(() => {
     const initI18n = async () => {
