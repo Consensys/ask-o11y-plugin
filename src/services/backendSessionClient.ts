@@ -18,6 +18,8 @@ export interface SessionMetadata {
   messageCount: number;
   activeRunId?: string;
   model?: 'base' | 'large';
+  pinned?: boolean;
+  archived?: boolean;
 }
 
 export interface BackendChatSession extends SessionMetadata {
@@ -29,6 +31,8 @@ export interface SessionUpdate {
   messages?: ChatMessage[];
   title?: string;
   summary?: string;
+  pinned?: boolean;
+  archived?: boolean;
 }
 
 export interface SessionStats {
