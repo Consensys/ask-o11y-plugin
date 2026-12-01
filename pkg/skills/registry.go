@@ -270,31 +270,6 @@ func (r *Registry) Infos() []Info {
 	return out
 }
 
-// SetUserPromptOverride replaces a skill's user-prompt template. It is the
-// backwards-compatibility hook for the legacy investigationPrompt /
-// performancePrompt jsonData fields, which predate the skills system.
-func (r *Registry) SetUserPromptOverride(name, userPrompt string) error {
-	s, ok := r.byName[name]
-	if !ok {
-		return fmt.Errorf("skill %q is not active; cannot override its user prompt", name)
-	}
-	if userPrompt == "" {
-		return nil
-	}
-	if blockedTemplateActions.MatchString(userPrompt) {
-		return fmt.Errorf("forbidden template action in user-prompt override for %s", name)
-	}
-	t, err := templateParse(name+":user-prompt-override", userPrompt)
-	if err != nil {
-		return fmt.Errorf("invalid user-prompt override for %s: %w", name, err)
-	}
-	clone := *s
-	clone.UserPrompt = userPrompt
-	clone.userPromptTmpl = t
-	r.byName[name] = &clone
-	return nil
-}
-
 // Load returns the skill's main instructions rendered with data, or one of
 // its reference files (raw, untemplated) when file is set. This backs the
 // agent's internal load_skill tool.

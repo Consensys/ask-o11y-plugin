@@ -2951,22 +2951,12 @@
         "type": "object",
         "description": "Built-in default prompt templates from the Go backend",
         "required": [
-          "defaultSystemPrompt",
-          "investigationPrompt",
-          "performancePrompt"
+          "defaultSystemPrompt"
         ],
         "properties": {
           "defaultSystemPrompt": {
             "type": "string",
             "description": "Default system prompt sent to the LLM for all conversations"
-          },
-          "investigationPrompt": {
-            "type": "string",
-            "description": "Default template for alert investigation workflows (supports {{.AlertName}} variable)"
-          },
-          "performancePrompt": {
-            "type": "string",
-            "description": "Default template for performance analysis workflows (supports {{.Target}} variable)"
           }
         }
       },

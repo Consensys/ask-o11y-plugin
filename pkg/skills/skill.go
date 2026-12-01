@@ -238,7 +238,3 @@ func renderTemplate(t *template.Template, name string, data interface{}) (result
 	}
 	return buf.String(), nil
 }
-
-func templateParse(name, text string) (*template.Template, error) {
-	return template.New(name).Parse(text)
-}

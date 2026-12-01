@@ -638,7 +638,7 @@ func TestReconstructAssistantMessage(t *testing.T) {
 func TestHandlePromptDefaults(t *testing.T) {
 	p := &Plugin{logger: log.DefaultLogger, skillRegistry: skills.NewRegistry(skills.Settings{}, log.DefaultLogger)}
 
-	t.Run("GET returns all three defaults", func(t *testing.T) {
+	t.Run("GET returns only defaultSystemPrompt", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/prompt-defaults", nil)
 		rec := httptest.NewRecorder()
 		p.handlePromptDefaults(rec, req)
@@ -652,22 +652,18 @@ func TestHandlePromptDefaults(t *testing.T) {
 			t.Fatalf("failed to decode response: %v", err)
 		}
 
-		for _, key := range []string{"defaultSystemPrompt", "investigationPrompt", "performancePrompt"} {
-			if body[key] == "" {
-				t.Errorf("key %q is empty", key)
-			}
+		if body["defaultSystemPrompt"] == "" {
+			t.Error("defaultSystemPrompt is empty")
 		}
-
 		if body["defaultSystemPrompt"] != DefaultSystemPrompt {
 			t.Error("defaultSystemPrompt does not match Go constant")
 		}
-		for key, skillName := range map[string]string{
-			"investigationPrompt": skills.TypeSkillNames["investigation"],
-			"performancePrompt":   skills.TypeSkillNames["performance"],
-		} {
-			s, ok := p.skillRegistry.Get(skillName)
-			if !ok || body[key] != s.UserPrompt {
-				t.Errorf("%s does not match the bundled skill user prompt", key)
+		if len(body) != 1 {
+			t.Errorf("response has %d keys, want 1: %v", len(body), body)
+		}
+		for _, removed := range []string{"investigationPrompt", "performancePrompt"} {
+			if _, ok := body[removed]; ok {
+				t.Errorf("%s is still returned, but the field was removed", removed)
 			}
 		}
 	})

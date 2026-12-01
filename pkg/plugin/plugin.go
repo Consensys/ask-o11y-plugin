@@ -93,8 +93,6 @@ type PluginSettings struct {
 	RiskOverrides            map[string]mcp.ToolRiskOverride `json:"riskOverrides,omitempty"`
 
 	DefaultSystemPrompt string `json:"defaultSystemPrompt,omitempty"`
-	InvestigationPrompt string `json:"investigationPrompt,omitempty"`
-	PerformancePrompt   string `json:"performancePrompt,omitempty"`
 
 	// Skills holds admin-managed entries from the AppConfig Skills tab:
 	// overrides of bundled skills and fully custom skills.
@@ -318,7 +316,6 @@ func NewPlugin(ctx context.Context, settings backend.AppInstanceSettings) (insta
 	}
 
 	skillRegistry := skills.NewRegistry(pluginSettings.Skills, logger)
-	applyLegacyPromptOverrides(skillRegistry, pluginSettings, logger)
 
 	// Use a standalone context instead of the SDK-provided ctx.
 	// The SDK ctx is scoped to the factory call and gets cancelled
@@ -1762,22 +1759,11 @@ func (p *Plugin) handlePromptDefaults(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	// The investigation/performance user-prompt templates now live only in the
+	// bundled skills. Those two keys were removed from the contract on
+	// 2026-12-01, together with the settings fields that fed them.
 	defaults := map[string]string{
 		"defaultSystemPrompt": DefaultSystemPrompt,
-	}
-	// The investigation/performance user-prompt templates now live in the
-	// bundled skills. The keys are always present for contract stability:
-	// an active skill contributes its (possibly overridden) template, and a
-	// disabled skill still falls back to the shipped bundled default.
-	for key, skillName := range map[string]string{
-		"investigationPrompt": skills.TypeSkillNames["investigation"],
-		"performancePrompt":   skills.TypeSkillNames["performance"],
-	} {
-		value := p.skillRegistry.BundledUserPrompt(skillName)
-		if s, ok := p.skillRegistry.Get(skillName); ok {
-			value = s.UserPrompt
-		}
-		defaults[key] = value
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(defaults)
@@ -1829,30 +1815,6 @@ func skillEventInfos(list []*skills.Skill) []agent.RunStartedSkill {
 		out = append(out, agent.RunStartedSkill{Name: s.Name, Description: s.Description})
 	}
 	return out
-}
-
-// applyLegacyPromptOverrides keeps pre-skills jsonData prompt customizations
-// working: a configured investigationPrompt/performancePrompt replaces the
-// matching bundled skill's user-prompt template — but only until the admin
-// manages that skill through the Skills tab (any entry for it exists), which
-// takes precedence so the override can be changed or cleared there.
-func applyLegacyPromptOverrides(registry *skills.Registry, settings PluginSettings, logger log.Logger) {
-	legacyFields := map[string]string{
-		skills.TypeSkillNames["investigation"]: settings.InvestigationPrompt,
-		skills.TypeSkillNames["performance"]:   settings.PerformancePrompt,
-	}
-	for skillName, legacyPrompt := range legacyFields {
-		if legacyPrompt == "" {
-			continue
-		}
-		if registry.HasEntry(skillName) {
-			logger.Info("Legacy prompt field ignored — skill is managed in the Skills tab", "skill", skillName)
-			continue
-		}
-		if err := registry.SetUserPromptOverride(skillName, legacyPrompt); err != nil {
-			logger.Warn("Legacy prompt override not applied — edit the skill in the Skills tab instead", "skill", skillName, "error", err)
-		}
-	}
 }
 
 func (p *Plugin) handleAgentEvals(w http.ResponseWriter, r *http.Request) {
