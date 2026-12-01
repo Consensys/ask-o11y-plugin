@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { Alert, useTheme2 } from '@grafana/ui';
 
 import { useChat } from './hooks/useChat';
@@ -131,8 +131,11 @@ function ChatComponent({
   const [isHistoryOpen, setIsHistoryOpen] = useState(!readOnly && isWideViewport);
 
   // Re-dock the sidebar when the viewport widens, and close the drawer when it
-  // narrows, so a resized window never leaves a panel over chat.
-  useEffect(() => {
+  // narrows, so a resized window never leaves a panel over chat. This runs in a
+  // layout effect, before paint: a plain effect would paint one frame with the
+  // sidebar undocked and the drawer still open, which mounts the full-screen
+  // overlay over chat.
+  useLayoutEffect(() => {
     if (!isWideViewport) {
       setIsHistoryOpen(false);
     } else if (!readOnly) {

@@ -218,6 +218,20 @@ describe('Chat surface at narrow widths', () => {
     expect(screen.getByTestId('session-sidebar')).toHaveAttribute('data-open', 'true');
   });
 
+  it('closes the drawer when the viewport narrows, so no overlay is left over chat', async () => {
+    mockIsWideViewport = true;
+    const view = await renderChat();
+    expect(screen.getByTestId('session-sidebar')).toHaveAttribute('data-open', 'true');
+
+    mockIsWideViewport = false;
+    await act(async () => {
+      view.rerender(chatElement());
+    });
+
+    expect(screen.getByTestId('session-sidebar')).toHaveAttribute('data-docked', 'false');
+    expect(screen.getByTestId('session-sidebar')).toHaveAttribute('data-open', 'false');
+  });
+
   it('hides the page panel below the breakpoint so chat keeps its width', async () => {
     mockShowSidePanel = true;
     mockIsWideViewport = false;
