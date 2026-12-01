@@ -73,8 +73,8 @@ Tags: `VERIFIED` (code pointer or test), `ASSUMED` (untested), `GAP` (missing).
 5. `discover` rejects a Viewer with 403. `VERIFIED` — `pkg/plugin/plugin.go:2170`
 6. `discover` and `ingest-session` return 503 when Graphiti is unavailable. `VERIFIED` — `pkg/plugin/plugin.go:2100`
 7. Both write routes share the agent rate limiter and return 429 when exhausted. `VERIFIED` — `pkg/plugin/plugin.go:2095`
-8. `discover` starts a hidden agent run: type `discovery`, 50 iterations, `large` model, approvals off. `VERIFIED` — `pkg/plugin/plugin.go:2217`
-9. Discovery excludes every Graphiti write tool from the model. `VERIFIED` — `pkg/plugin/plugin.go:2152`
+8. `discover` starts a hidden agent run: type `discovery`, 50 iterations, `large` model, approvals off. `VERIFIED` — `pkg/plugin/plugin.go:2185`
+9. Discovery excludes every Graphiti write tool from the model. `VERIFIED` — `pkg/plugin/plugin.go:2187`
 10. `discover` returns `{runId, status: "running"}` immediately. `VERIFIED` — `pkg/plugin/plugin.go:2178`
 11. Discovery ingests its synthesis as episode `discovery_synthesis` only when the run ends with `done`. `VERIFIED` — `pkg/plugin/plugin.go:2273`
 12. Discovery synthesis is the concatenated assistant content, truncated to 12,000 chars. `VERIFIED` — `pkg/plugin/graphiti_memory.go:88`
@@ -89,7 +89,7 @@ Tags: `VERIFIED` (code pointer or test), `ASSUMED` (untested), `GAP` (missing).
 21. Auto-save is best-effort: a failure only logs. `VERIFIED` — `pkg/plugin/plugin.go:1317`
 22. Every Graphiti call is scoped to `group_id = org_<orgID>`. `VERIFIED` — `pkg/plugin/config.go:8`
 23. The agent's Graphiti tool arguments are rewritten to the current org scope, ignoring model input. `VERIFIED` — `pkg/mcp/selection.go:76`
-24. An available graph appends a scoping instruction block to the system prompt. `VERIFIED` — `pkg/plugin/plugin.go:1002`
+24. An available graph appends a scoping instruction block to the system prompt. `VERIFIED` — `pkg/plugin/plugin.go:1064`
 25. Retention runs hourly: build communities, then prune episodes older than the TTL. `VERIFIED` — `pkg/plugin/scout.go:252`
 26. Community build failure is logged and does not stop pruning. `VERIFIED` — `pkg/plugin/scout.go:255`
 27. Pruning inspects at most 1,000 episodes per pass and reports truncation. `VERIFIED` — `pkg/plugin/graphiti_memory.go:30`
@@ -98,7 +98,7 @@ Tags: `VERIFIED` (code pointer or test), `ASSUMED` (untested), `GAP` (missing).
 
 ## Invariants
 
-- Write tools never reach the model; Go performs every graph write. `VERIFIED` — `pkg/plugin/plugin.go:2152`
+- Write tools never reach the model; Go performs every graph write. `VERIFIED` — `pkg/plugin/plugin.go:2187`
 - Cross-org reads are impossible: the group ID is derived, never supplied. `VERIFIED` — `pkg/mcp/selection.go:72`
 - A graph outage never fails a chat run. `VERIFIED` — `pkg/plugin/plugin.go:1278`
 
@@ -124,7 +124,7 @@ Tags: `VERIFIED` (code pointer or test), `ASSUMED` (untested), `GAP` (missing).
 
 | Signal        | Name                                    | Where              | Evidence                                     |
 | ------------- | --------------------------------------- | ------------------ | -------------------------------------------- |
-| Log           | `Session ingested into knowledge graph` | plugin backend log | `pkg/plugin/plugin.go:2372`                  |
+| Log           | `Session ingested into knowledge graph` | plugin backend log | `pkg/plugin/plugin.go:2332`                  |
 | Span / metric | none                                    | —                  | `GAP` — no ingest latency or failure counter |
 
 ## Evidence Index

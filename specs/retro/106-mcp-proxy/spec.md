@@ -34,7 +34,7 @@ The proxy holds no role logic. Callers filter before and after it.
 |---|---|---|---|
 | GET | `/api/mcp/tools` | `handleMCPTools` | `pkg/plugin/plugin.go:730` |
 | POST | `/api/mcp/call-tool` | `handleMCPCallTool` | `pkg/plugin/plugin.go:762` |
-| GET | `/api/mcp/servers` | `handleMCPServers` | `pkg/plugin/plugin.go:836` |
+| GET | `/api/mcp/servers` | `handleMCPServers` | `pkg/plugin/plugin.go:887` |
 
 The raw JSON-RPC `/mcp` route is removed because it bypassed RBAC. `pkg/plugin/plugin.go:582`
 

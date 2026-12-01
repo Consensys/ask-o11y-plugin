@@ -91,11 +91,11 @@ Configuration is gated twice: the nav entry requires role `Admin`, and the actio
 25. `alwaysInclude` splits on commas, trims each name, and drops empty entries. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1134`
 26. MCP writes `mcpServers`, `useBuiltInMCP`, `builtInMCPToolSelections`, `useLocalGrafanaURL`, `localGrafanaPort`, and `trustedMCPServers`. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1195`
 27. A new server gets id `mcp-<epoch>`, name "New MCP Server", type `streamable-http`, and enabled state. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:738`
-28. A blank server name blocks save with "Server name is required". `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1150`
+28. A blank server name blocks save with "Server name is required". `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:734`
 29. A non-empty URL must be http or https, or save is blocked. `VERIFIED` — `src/services/validation.ts:82`
 30. A server without a name renders "Unnamed Server". `VERIFIED` — test `should show "Unnamed Server" when name is cleared`
 31. Server types are `openapi`, `standard`, `sse`, and `streamable-http`. `VERIFIED` — test `should add, configure, and remove MCP servers`
-32. A server holds at most 10 custom headers. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:803`
+32. A server holds at most 10 custom headers. `VERIFIED` — `src/components/AppConfig/sections/MCPServersSection.tsx:394`
 33. A blank header key disables the Add Header button. `VERIFIED` — test `should disable add-header when incomplete header exists`
 34. Header values save to `secureJsonData` as `mcpServerHeader.<serverId>.<key>`. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:887`
 35. A duplicate normalised header key blocks save and shows an error Alert. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1183`

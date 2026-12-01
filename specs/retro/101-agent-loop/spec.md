@@ -22,7 +22,7 @@ A run is readable and cancellable only by its owning user in its owning org. The
 | Method | Path | Handler | Evidence |
 |---|---|---|---|
 | POST | `/api/agent/run` | `handleAgentRun` | `pkg/plugin/plugin.go:589` |
-| GET | `/api/agent/runs/{runId}` | `handleAgentRuns` | `pkg/plugin/plugin.go:1431` |
+| GET | `/api/agent/runs/{runId}` | `handleAgentRuns` | `pkg/plugin/plugin.go:1443` |
 | GET | `/api/agent/runs/{runId}/events` | `handleAgentRunEvents` | `pkg/plugin/plugin.go:1607` |
 | POST | `/api/agent/runs/{runId}/cancel` | `handleCancelRun` | `pkg/plugin/plugin.go:1584` |
 | POST | `/api/agent/runs/{runId}/approvals/{approvalId}` | `handleAgentApproval` | `pkg/plugin/plugin.go:1448` |
@@ -61,7 +61,7 @@ The run store adds `sequence` to every event (`pkg/plugin/runstore.go:183`). The
 1. The run returns immediately and the loop runs on a detached context. `VERIFIED` — `pkg/plugin/plugin.go:1171`
 2. The loop starts in one goroutine and the event consumer in another. `VERIFIED` — `pkg/plugin/plugin.go:1178`
 3. The iteration cap is `LoopRequest.MaxIterations`; zero or less becomes 25. `VERIFIED` — `pkg/agent/loop.go:144`
-4. The plugin sets the cap from the highest skill `maxIterations`, then from `resolveMaxIterations`. `VERIFIED` — `pkg/plugin/plugin.go:1128`
+4. The plugin sets the cap from the highest skill `maxIterations`, then from `resolveMaxIterations`. `VERIFIED` — `pkg/plugin/plugin.go:1200`
 5. `resolveMaxIterations` returns 50 for chat and 60 for alert investigations. `VERIFIED` — `pkg/plugin/config.go:45`
 6. Alert investigation means `type == "investigation"` or a matching firing-alert phrase. `VERIFIED` — `pkg/plugin/iteration_budget.go:18`
 7. A near-limit system warning is injected once, at iteration `maxIter-2`. `VERIFIED` — test `TestAgentLoop_NearLimitWarningInjected`

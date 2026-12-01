@@ -93,9 +93,9 @@ Both meta-tools bypass MCP filtering by design. `pkg/agent/tools.go:26`
 26. There is no per-skill tool filtering. `GAP` — `allowed-tools` is parsed (`pkg/skills/skill.go:87`) but nothing reads it
 27. There is no per-agent or per-conversation-type tool allow-list. `GAP` — the only per-run exclusion is `ExcludeToolNames` (`pkg/agent/loop.go:163`)
 28. Excluded tool names are removed after both standard filters. `VERIFIED` — `pkg/agent/loop.go:170`
-29. The meta-tools `search_tools` and `load_skill` are dispatched before RBAC. `VERIFIED` — `pkg/agent/loop.go:951`
+29. The meta-tools `search_tools` and `load_skill` are dispatched before RBAC. `VERIFIED` — `pkg/agent/loop.go:884`
 30. Tool search can hide tools behind `search_tools` when the definition budget is exceeded. `VERIFIED` — `pkg/agent/search_tools.go:33`
-31. The `search_tools` path does not re-apply the selection filter. `GAP` — `pkg/agent/loop.go:951` returns before the checks at `pkg/agent/loop.go:974`
+31. The `search_tools` path does not re-apply the selection filter. `GAP` — `pkg/agent/loop.go:884` returns before the checks at `pkg/agent/loop.go:937`
 
 ## Invariants
 
@@ -107,10 +107,10 @@ Both meta-tools bypass MCP filtering by design. `pkg/agent/tools.go:26`
 
 | Condition | User-visible result | Evidence |
 |---|---|---|
-| Viewer asks for a write tool | 403 `Access denied: Viewer role cannot access tool ...` | `pkg/plugin/plugin.go:805` |
-| Tool disabled by selection | 403 `Tool is not enabled` | `pkg/plugin/plugin.go:836` |
+| Viewer asks for a write tool | 403 `Access denied: Viewer role cannot access tool ...` | `pkg/plugin/plugin.go:857` |
+| Tool disabled by selection | 403 `Tool is not enabled` | `pkg/plugin/plugin.go:863` |
 | Agent calls a denied tool | Tool result `Access denied: ...` | `pkg/agent/loop.go:975` |
-| Agent calls a disabled tool | Tool result `Tool ... is disabled in MCP server settings` | `pkg/agent/loop.go:1011` |
+| Agent calls a disabled tool | Tool result `Tool ... is disabled in MCP server settings` | `pkg/agent/loop.go:941` |
 
 ## Data and Persistence
 

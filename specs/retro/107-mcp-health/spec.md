@@ -22,7 +22,7 @@ a response time, and the server tool list. The AppConfig UI reads that state fro
 
 | Capability | Admin | Editor | Viewer | Evidence |
 |---|---|---|---|---|
-| Read `/api/mcp/servers` | yes | yes | yes | `pkg/plugin/plugin.go:836` |
+| Read `/api/mcp/servers` | yes | yes | yes | `pkg/plugin/plugin.go:887` |
 | Change the poll interval | no | no | no — compile-time constant | `pkg/plugin/config.go:40` |
 | Trigger a health probe | no | no | no — internal only | `pkg/mcp/health.go:141` |
 
@@ -34,7 +34,7 @@ The route has no role check. Any authenticated caller sees every server's status
 
 | Method | Path | Handler | Evidence |
 |---|---|---|---|
-| GET | `/api/mcp/servers` | `handleMCPServers` | `pkg/plugin/plugin.go:836` |
+| GET | `/api/mcp/servers` | `handleMCPServers` | `pkg/plugin/plugin.go:887` |
 
 Response body: `{servers, systemHealth, oauth}`. `pkg/plugin/plugin.go:847`
 
@@ -42,7 +42,7 @@ Response body: `{servers, systemHealth, oauth}`. `pkg/plugin/plugin.go:847`
 
 | Event | Payload fields | Evidence |
 |---|---|---|
-| none | health state is pulled, never pushed | `pkg/plugin/plugin.go:836` |
+| none | health state is pulled, never pushed | `pkg/plugin/plugin.go:887` |
 
 ### Configuration keys
 

@@ -71,7 +71,7 @@ Tags: `VERIFIED` (code pointer or test), `ASSUMED` (untested), `GAP` (missing).
 9. Body renders as a Go template per activation; a render panic becomes an error. `VERIFIED` — `pkg/skills/skill.go:230`
 10. Without a `user-prompt`, the user message passes through verbatim. `VERIFIED` — `pkg/plugin/prompts.go:217`
 11. Bundled skills embed from `pkg/skills/bundled`, one directory each with `SKILL.md` and optional `references/*`. `VERIFIED` — `pkg/skills/registry.go:12`
-12. A directory name must equal the frontmatter name, else the skill is skipped and logged. `VERIFIED` — `pkg/skills/registry.go:367`
+12. A directory name must equal the frontmatter name, else the skill is skipped and logged. `VERIFIED` — `pkg/skills/registry.go:343`
 13. An admin entry whose key differs from the frontmatter name is listed invalid. `VERIFIED` — `pkg/skills/registry.go:124`
 14. An entry with content overrides a bundled skill, keeps its references, and sets `customized: true` with `source: "bundled"`. `VERIFIED` — test `TestRegistry_CustomAndOverrideAndDisable`
 15. An entry for a new name creates a `source: "custom"` skill. `VERIFIED` — `pkg/skills/registry.go:144`

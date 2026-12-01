@@ -22,7 +22,7 @@ Admin and Editor keep full access.
 |---|---|---|---|---|
 | List MCP tools | yes | yes | yes, read-only only | `pkg/plugin/plugin.go:752` |
 | Call a read-only tool | yes | yes | yes | `pkg/rbac/rbac.go:16` |
-| Call a mutating or unannotated tool | yes | yes | no | `pkg/plugin/plugin.go:805` |
+| Call a mutating or unannotated tool | yes | yes | no | `pkg/plugin/plugin.go:857` |
 | Approve a pending tool call | yes | yes | no | `pkg/plugin/plugin.go:1531` |
 | Read skill content with `?include=content` | yes | no | no | `pkg/plugin/plugin.go:1725` |
 
@@ -72,12 +72,12 @@ Admin and Editor keep full access.
 14. Tool selection filtering runs after the RBAC filter, so selection cannot widen access. `VERIFIED` — `pkg/plugin/plugin.go:752`
 15. The agent loop applies the same filter when it builds its tool list. `VERIFIED` — `pkg/agent/loop.go:161`
 16. A direct tool call is checked again before dispatch. `VERIFIED` — `pkg/plugin/plugin.go:804`
-17. The agent loop checks again inside `executeTool`. `VERIFIED` — `pkg/agent/loop.go:974`
-18. A Viewer calling a mutating tool gets HTTP 403 with `Access denied: Viewer role cannot access tool <name>`. `VERIFIED` — `pkg/plugin/plugin.go:805`
-19. The denial uses `http.Error`, so the body is plain text and the status is 403. `VERIFIED` — `pkg/plugin/plugin.go:805`
+17. The agent loop checks again inside `executeTool`. `VERIFIED` — `pkg/agent/loop.go:937`
+18. A Viewer calling a mutating tool gets HTTP 403 with `Access denied: Viewer role cannot access tool <name>`. `VERIFIED` — `pkg/plugin/plugin.go:857`
+19. The denial uses `http.Error`, so the body is plain text and the status is 403. `VERIFIED` — `pkg/plugin/plugin.go:857`
 20. Inside the agent loop the denial becomes a tool result with `isError` set and kind `tool`. `VERIFIED` — `pkg/agent/loop.go:975`
 21. An unknown tool name returns 404 before the RBAC check. `VERIFIED` — `pkg/plugin/plugin.go:799`
-22. A disabled tool returns 403 `Tool is not enabled` after the RBAC check. `VERIFIED` — `pkg/plugin/plugin.go:836`
+22. A disabled tool returns 403 `Tool is not enabled` after the RBAC check. `VERIFIED` — `pkg/plugin/plugin.go:863`
 23. `pkg/agent/tools.go` applies no filter; it converts whatever list it receives to OpenAI format. `VERIFIED` — `pkg/agent/tools.go:7`
 24. The conversion therefore relies on the caller filtering first, which `loop.go` does. `VERIFIED` — `pkg/agent/loop.go:161`
 25. The raw JSON-RPC `/mcp` route is not registered, so it cannot bypass RBAC. `VERIFIED` — test `TestRawMCPRouteIsNotRegistered`
@@ -97,12 +97,12 @@ Coverage: `VERIFIED` = code pointer or test; `ASSUMED` = code suggests, no test;
 
 | Condition | User-visible result | Evidence |
 |---|---|---|
-| Viewer calls a mutating tool | 403 `Access denied: Viewer role cannot access tool <name>` | `pkg/plugin/plugin.go:805` |
+| Viewer calls a mutating tool | 403 `Access denied: Viewer role cannot access tool <name>` | `pkg/plugin/plugin.go:857` |
 | Viewer runs an agent that tries a mutating tool | Tool result `Access denied: Viewer role cannot access tool <name>` | `pkg/agent/loop.go:975` |
 | Role is unknown | Treated as Viewer for mutating tools | `pkg/rbac/rbac.go:16` |
 | Role is missing from the context | Resolved as `Viewer` | `pkg/plugin/plugin.go:701` |
 | Tool is unknown | 404 `Unknown tool: <name>` | `pkg/plugin/plugin.go:799` |
-| Tool is disabled by selection | 403 `Tool is not enabled` | `pkg/plugin/plugin.go:836` |
+| Tool is disabled by selection | 403 `Tool is not enabled` | `pkg/plugin/plugin.go:863` |
 
 ## Data and Persistence
 
@@ -128,7 +128,7 @@ Coverage: `VERIFIED` = code pointer or test; `ASSUMED` = code suggests, no test;
 - `pkg/plugin/plugin.go:752` — listing filter call site
 - `pkg/plugin/plugin.go:804` — execution check call site
 - `pkg/agent/loop.go:161` — agent list filter
-- `pkg/agent/loop.go:974` — agent execution check
+- `pkg/agent/loop.go:937` — agent execution check
 - `pkg/rbac/rbac_test.go` — `TestCanAccessTool` — 11-case matrix
 - `pkg/rbac/rbac_test.go` — `TestFilterToolsByRole` — 4-case matrix
 - `pkg/plugin/security_hardening_test.go` — `TestGetUserRoleIgnoresHeaders` — header rejection

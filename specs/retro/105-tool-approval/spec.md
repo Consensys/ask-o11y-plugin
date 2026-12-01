@@ -27,8 +27,8 @@ A Viewer cannot reach a gated write tool because RBAC removes it first. A Viewer
 | Method | Path | Handler | Evidence |
 |---|---|---|---|
 | POST | `/api/agent/runs/{runId}/approvals/{approvalId}` | `handleAgentApproval` | `pkg/plugin/plugin.go:1448` |
-| GET | `/api/agent/runs/{runId}` | `handleAgentRuns` (returns the approval trace) | `pkg/plugin/plugin.go:1431` |
-The decision body is `{"decision":"approved\|rejected","comment":"...","approvalScope":"once\|always"}`. `VERIFIED` — `pkg/plugin/plugin.go:1442`
+| GET | `/api/agent/runs/{runId}` | `handleAgentRuns` (returns the approval trace) | `pkg/plugin/plugin.go:1443` |
+The decision body is `{"decision":"approved\|rejected","comment":"...","approvalScope":"once\|always"}`. `VERIFIED` — `pkg/plugin/plugin.go:1517`
 ### SSE events
 | Event | Payload fields | Evidence |
 |---|---|---|
@@ -62,7 +62,7 @@ The decision body is `{"decision":"approved\|rejected","comment":"...","approval
 10. The risk label is `destructive`, `open_world`, `write`, or `read`. `VERIFIED` — `pkg/agent/loop.go:1146`
 11. The reason string comes from the override when set, else from the risk class. `VERIFIED` — `pkg/mcp/risk.go:114`
 12. A saved grant is checked before any prompt. `VERIFIED` — `pkg/agent/loop.go:1032`
-13. A hit emits `approval_request` and `approval_resolved` with comment "approved by saved tool grant". `VERIFIED` — `pkg/agent/loop.go:1040`
+13. A hit emits `approval_request` and `approval_resolved` with comment "approved by saved tool grant". `VERIFIED` — `pkg/agent/loop.go:1003`
 14. A grant key is the session id plus the lowercased tool name. `VERIFIED` — `pkg/plugin/approval_grants.go:39`
 15. A grant is scoped to one session and one tool. `VERIFIED` — test `TestHandleAgentApprovalApproveAlwaysPersistsToolGrant`
 16. The in-memory grant store never expires a grant. `VERIFIED` — `pkg/plugin/approval_grants.go:75`
@@ -126,7 +126,7 @@ The decision body is `{"decision":"approved\|rejected","comment":"...","approval
 | Span | `mcp_tool_call` only after approval passes | OTel tracer | `pkg/agent/loop.go:960` |
 ## Evidence Index
 - `pkg/plugin/approval_broker.go:52` — `InMemoryApprovalBroker.Register`
-- `pkg/agent/loop.go:1011` — `executeToolWithApproval`
+- `pkg/agent/loop.go:975` — `executeToolWithApproval`
 - `pkg/plugin/plugin.go:1526` — `grantToolApproval`
 - `pkg/plugin/plugin_test.go` — `TestHandleAgentApprovalRequiresEditorOrAdmin`, `TestHandleAgentApprovalDeliversDecision`, `TestHandleAgentApprovalApproveAlwaysPersistsToolGrant`, `TestHandleAgentApprovalIsIdempotentForDuplicateDecision`, `TestHandleAgentApprovalRejectsConflictingDuplicateDecision`, `TestHandleAgentApprovalUnknownPendingStillConflicts`, `TestApprovalRegistrarTimesOutPendingApproval`
 - `pkg/plugin/approval_broker_redis_test.go` — `TestRedisApprovalBrokerCrossInstanceResolvesPendingApproval`, `TestRedisApprovalBrokerDuplicateDecisionIsIdempotent`, `TestRedisApprovalBrokerConflictingDuplicateDecisionConflicts`, `TestRedisApprovalBrokerUnknownApprovalIsNotPending`

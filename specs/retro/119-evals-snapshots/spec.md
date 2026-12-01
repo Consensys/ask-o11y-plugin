@@ -25,7 +25,7 @@ Snapshot prefetch gives the agent exact identifiers before its first query.
 | List evals (`GET /api/agent/evals`) | yes | yes | yes | `pkg/plugin/plugin.go:1809` (no role check) |
 | Run evals (`POST /api/agent/evals/run`) | yes | yes | no (403) | `pkg/plugin/plugin.go:1822` |
 | Receive snapshot prefetch on a run | yes | yes | yes | `pkg/plugin/plugin.go:961` |
-| Configure the scan interval | yes | no | no | `pkg/plugin/plugin.go:114` (jsonData, Admin AppConfig) |
+| Configure the scan interval | yes | no | no | `pkg/plugin/plugin.go:111` (jsonData, Admin AppConfig) |
 
 ## Contract
 
