@@ -176,18 +176,6 @@ func TestBuildContextWindow_FiltersEmptyAssistant(t *testing.T) {
 	}
 }
 
-func toolCallMessage(assistantContent string, ids ...string) Message {
-	tcs := make([]ToolCall, len(ids))
-	for i, id := range ids {
-		tcs[i] = ToolCall{ID: id, Type: "function", Function: FunctionCall{Name: "query_prometheus_" + id}}
-	}
-	return Message{Role: "assistant", Content: assistantContent, ToolCalls: tcs}
-}
-
-func toolResultMessage(id, content string) Message {
-	return Message{Role: "tool", ToolCallID: id, Content: content}
-}
-
 func TestEstimateTokens(t *testing.T) {
 	// ~4 chars per token
 	if got := EstimateTokens("hello world!"); got < 2 || got > 5 {

@@ -53,6 +53,16 @@ func (g *dashboardGate) verdict(ctx context.Context, toolName, arguments string,
 	if intent.uid == "" {
 		return unverified("the write arguments carry no dashboard uid")
 	}
+	// A patch write carries operations and no dashboard object. The gate cannot
+	// know the expected result of a patch, so comparing the readback with the
+	// request would find nothing to check and report a false Verified — even
+	// when the patch dropped a panel.
+	switch dashboardWriteForm(arguments) {
+	case "patch":
+		return unverified("this is a patch write (operations without a dashboard object); the readback cannot be compared with it, so a dropped panel would go unnoticed")
+	case "":
+		return unverified("the write arguments carry no dashboard object")
+	}
 
 	readTool := dashboardReadToolName(g.proxy, toolName)
 	if readTool == "" {
@@ -124,6 +134,25 @@ func isDashboardWriteTool(name string) bool {
 		}
 	}
 	return false
+}
+
+// dashboardWriteForm reports how the write arguments carry the dashboard:
+// "dashboard" when the object (or its panels or templating) is present, "patch"
+// when the call carries operations only, and "" when neither is present.
+func dashboardWriteForm(arguments string) string {
+	var root map[string]any
+	if err := json.Unmarshal([]byte(arguments), &root); err != nil {
+		return ""
+	}
+	for _, key := range []string{"dashboard", "panels", "templating"} {
+		if _, ok := root[key]; ok {
+			return "dashboard"
+		}
+	}
+	if _, ok := root["operations"]; ok {
+		return "patch"
+	}
+	return ""
 }
 
 // dashboardReadToolName resolves the full read tool name through the server that

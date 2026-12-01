@@ -251,6 +251,56 @@ func TestErrorResultsAreNotArtifacts(t *testing.T) {
 	}
 }
 
+// TestReadArtifactResultsAreNotReingested pins the rule that a paged read is
+// delivered to the model. read_artifact output is already bounded by the tool's
+// own cap; storing it again would replace the requested slice with a smaller
+// preview and paging would never complete.
+func TestReadArtifactResultsAreNotReingested(t *testing.T) {
+	loop := NewAgentLoop(nil, nil, log.DefaultLogger)
+	store := NewArtifactStore(defaultArtifactStoreBytes)
+
+	content := bigLogArray(1200)
+	out, stored := loop.ingestToolResult(content, readArtifactToolName, store, false)
+	if stored {
+		t.Error("a read_artifact result must not be stored as a new artifact")
+	}
+	if out != content {
+		t.Errorf("read_artifact result changed: got %d bytes, want %d", len(out), len(content))
+	}
+	if _, ok := store.Get("a1"); ok {
+		t.Error("no artifact should be created for a read_artifact result")
+	}
+}
+
+// TestObjectEnvelopePreviewsItsLargestArray covers compact JSON envelopes: the
+// rows sit in a top-level array inside an object, and the preview must show them
+// rather than one truncated line.
+func TestObjectEnvelopePreviewsItsLargestArray(t *testing.T) {
+	rows := make([]string, 500)
+	for i := range rows {
+		rows[i] = fmt.Sprintf(`{"line":"row %d"}`, i)
+	}
+	envelope := `{"results":[` + strings.Join(rows, ",") + `],"total":500}`
+
+	preview, count, shown, scope := previewArtifact(envelope, DefaultArtifactPreviewTokens)
+	if count != 500 {
+		t.Errorf("row count = %d, want 500", count)
+	}
+	if shown == 0 || shown >= count {
+		t.Errorf("shown = %d, want a bounded preview of 500 rows", shown)
+	}
+	if scope != ".results" {
+		t.Errorf("scope = %q, want .results", scope)
+	}
+	var decoded []map[string]any
+	if err := json.Unmarshal([]byte(preview), &decoded); err != nil {
+		t.Fatalf("preview is not a JSON array: %v", err)
+	}
+	if EstimateTokens(preview) > DefaultArtifactPreviewTokens {
+		t.Errorf("preview is %d tokens, want at most %d", EstimateTokens(preview), DefaultArtifactPreviewTokens)
+	}
+}
+
 // TestIngestToolResultPassthrough covers the two non-artifact paths for a
 // non-error result: below the threshold, and too large to store at all.
 func TestIngestToolResultPassthrough(t *testing.T) {

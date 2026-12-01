@@ -58,6 +58,13 @@ func (c *gateLLMCapture) last() []Message {
 // content the model saw on the follow-up request, and all run events.
 func runGateWrite(t *testing.T, after string) (string, []SSEEvent) {
 	t.Helper()
+	return runGateWriteWithArgs(t, after, `{"dashboard":`+gateDashboardBefore+`}`)
+}
+
+// runGateWriteWithArgs is runGateWrite with explicit write arguments, so a test
+// can exercise a write shape other than a full dashboard object.
+func runGateWriteWithArgs(t *testing.T, after, writeArgs string) (string, []SSEEvent) {
+	t.Helper()
 
 	var mu sync.Mutex
 	stored := after
@@ -83,7 +90,7 @@ func runGateWrite(t *testing.T, after string) (string, []SSEEvent) {
 				Message: Message{Role: "assistant", ToolCalls: []ToolCall{{
 					ID:       "call-1",
 					Type:     "function",
-					Function: FunctionCall{Name: "fake_update_dashboard", Arguments: `{"dashboard":` + gateDashboardBefore + `}`},
+					Function: FunctionCall{Name: "fake_update_dashboard", Arguments: writeArgs},
 				}}},
 				FinishReason: "tool_calls",
 			}},
@@ -164,6 +171,39 @@ func runSawDone(t *testing.T, events []SSEEvent) {
 		}
 	}
 	t.Fatalf("run never reached a done event: %+v", events)
+}
+
+// TestDashboardGateReportsPatchWritesUnverified: a patch write carries
+// operations and no dashboard object, so the gate cannot know the expected
+// result. It must report that instead of a vacuous Verified.
+func TestDashboardGateReportsPatchWritesUnverified(t *testing.T) {
+	content, events := runGateWriteWithArgs(t, gateDashboardAfter, `{"uid":"gate-dash","operations":[{"op":"remove","path":"/panels/1"}]}`)
+
+	if !strings.Contains(content, "Unverified:") {
+		t.Fatalf("tool result %q does not contain an Unverified verdict", content)
+	}
+	if !strings.Contains(content, "patch write") {
+		t.Fatalf("tool result %q does not say the write is a patch", content)
+	}
+	if strings.Contains(content, "Verified: read back") {
+		t.Fatalf("tool result %q reports a false Verified", content)
+	}
+	runSawDone(t, events)
+}
+
+// TestDashboardGateRejectsArgumentsWithoutADashboard: a write with a uid and no
+// dashboard object is not comparable, so it is unverified rather than verified
+// over zero panels.
+func TestDashboardGateRejectsArgumentsWithoutADashboard(t *testing.T) {
+	content, events := runGateWriteWithArgs(t, gateDashboardAfter, `{"uid":"gate-dash"}`)
+
+	if !strings.Contains(content, "Unverified:") {
+		t.Fatalf("tool result %q does not contain an Unverified verdict", content)
+	}
+	if !strings.Contains(content, "no dashboard object") {
+		t.Fatalf("tool result %q does not name the missing dashboard object", content)
+	}
+	runSawDone(t, events)
 }
 
 // TestDashboardGateKeepsEveryPanel: a write that leaves every panel in place is

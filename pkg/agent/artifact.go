@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -149,20 +150,26 @@ func (s *ArtifactStore) purgeOldestLocked() {
 	}
 }
 
-// ingestToolResult is the arrival gate for every tool result: at or above
-// DefaultArtifactThresholdTokens the content is stored as an artifact and
-// replaced by a bounded preview that names the id and the row count; below it
-// the content is returned unchanged. Error results are never stored — they are
-// short, deterministic diagnostics whose wording must survive verbatim.
+// ingestToolResult is the arrival gate for every tool result except
+// read_artifact's own output: at or above DefaultArtifactThresholdTokens the
+// content is stored as an artifact and replaced by a bounded preview that names
+// the id and the row count; below it the content is returned unchanged. Error
+// results are never stored — they are short, deterministic diagnostics whose
+// wording must survive verbatim.
+//
+// read_artifact is excluded because its output is already bounded by the tool's
+// own cap. Re-ingesting a paged read would store the slice the model just asked
+// for and hand back a smaller preview, so paging would never deliver a full
+// slice.
 //
 // The returned text does not include the "[evidence id: eN]" header; the caller
 // prepends it so the header stays the first line.
 func (a *AgentLoop) ingestToolResult(content, toolName string, store *ArtifactStore, isError bool) (string, bool) {
-	if isError || EstimateTokens(content) < DefaultArtifactThresholdTokens {
+	if isError || toolName == readArtifactToolName || EstimateTokens(content) < DefaultArtifactThresholdTokens {
 		return content, false
 	}
 
-	preview, rows, shown := previewArtifact(content, DefaultArtifactPreviewTokens)
+	preview, rows, shown, scope := previewArtifact(content, DefaultArtifactPreviewTokens)
 	art, err := store.Put(toolName, []byte(content), rows)
 	if err != nil {
 		// Put failed (store missing or the result is larger than one artifact
@@ -172,15 +179,21 @@ func (a *AgentLoop) ingestToolResult(content, toolName string, store *ArtifactSt
 		return preview + fmt.Sprintf(ingestionTruncationNotice, len(preview), len(content)), false
 	}
 
-	return fmt.Sprintf("[artifact: %s] tool=%s bytes=%d rows=%d\n[preview: first %d of %d rows]\n%s\n[NOTICE: preview only. %s holds %d rows. Call read_artifact with a jq expression to read the rows you need. Do not re-run the query to see the rest.]",
-		art.ID, art.Tool, art.Bytes, art.Rows, shown, rows, preview, art.ID, art.Rows), true
+	rangeLabel := fmt.Sprintf("first %d of %d rows", shown, rows)
+	if scope != "" {
+		rangeLabel = fmt.Sprintf("first %d of %d rows from %s", shown, rows, scope)
+	}
+	return fmt.Sprintf("[artifact: %s] tool=%s bytes=%d rows=%d\n[preview: %s]\n%s\n[NOTICE: preview only. %s holds %d rows. Call read_artifact with a jq expression to read the rows you need. Do not re-run the query to see the rest.]",
+		art.ID, art.Tool, art.Bytes, art.Rows, rangeLabel, preview, art.ID, art.Rows), true
 }
 
 // previewArtifact renders a bounded preview of a tool result and its
 // best-effort row count. A JSON array is previewed by elements (the preview is
-// a valid JSON array); anything else is previewed by lines. Line count is the
-// row count for non-array content.
-func previewArtifact(content string, maxTokens int) (preview string, rows, shown int) {
+// a valid JSON array). A JSON object is previewed through its largest top-level
+// array, because tool results arrive inside compact envelopes; scope names that
+// field so the model can address it with read_artifact. Anything else is
+// previewed by lines, and the line count is the row count.
+func previewArtifact(content string, maxTokens int) (preview string, rows, shown int, scope string) {
 	if maxTokens <= 0 {
 		maxTokens = DefaultArtifactPreviewTokens
 	}
@@ -188,12 +201,17 @@ func previewArtifact(content string, maxTokens int) (preview string, rows, shown
 
 	var arr []json.RawMessage
 	if err := json.Unmarshal(raw, &arr); err == nil {
-		return previewJSONArray(arr, maxTokens)
+		preview, rows, shown = previewJSONArray(arr, maxTokens)
+		return preview, rows, shown, ""
+	}
+	if field, envelope, ok := largestArrayField(raw); ok {
+		preview, rows, shown = previewJSONArray(envelope, maxTokens)
+		return preview, rows, shown, "." + field
 	}
 
 	lines := strings.Split(content, "\n")
 	if content == "" {
-		return "", 0, 0
+		return "", 0, 0, ""
 	}
 
 	var b strings.Builder
@@ -211,9 +229,41 @@ func previewArtifact(content string, maxTokens int) (preview string, rows, shown
 		shown++
 	}
 	if shown == 0 {
-		return bytePreview(content, maxTokens), len(lines), 1
+		return bytePreview(content, maxTokens), len(lines), 1, ""
 	}
-	return b.String(), len(lines), shown
+	return b.String(), len(lines), shown, ""
+}
+
+// largestArrayField finds the largest top-level JSON array in an object. Grafana
+// tool results arrive inside compact envelopes ("results", "data", "frames",
+// …); previewing such an envelope as one line would report a single row for
+// thousands. Keys are visited in sorted order, so the choice is stable.
+func largestArrayField(raw []byte) (string, []json.RawMessage, bool) {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return "", nil, false
+	}
+	keys := make([]string, 0, len(obj))
+	for key := range obj {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+
+	best := ""
+	var bestArray []json.RawMessage
+	for _, key := range keys {
+		var candidate []json.RawMessage
+		if err := json.Unmarshal(obj[key], &candidate); err != nil || len(candidate) == 0 {
+			continue
+		}
+		if len(candidate) > len(bestArray) {
+			best, bestArray = key, candidate
+		}
+	}
+	if best == "" {
+		return "", nil, false
+	}
+	return best, bestArray, true
 }
 
 // previewJSONArray previews the first elements of a JSON array that fit in
