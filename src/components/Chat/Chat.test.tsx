@@ -68,13 +68,19 @@ describe('Chat workspace shell', () => {
     expect(screen.getByTestId('chat-slot')).toBeInTheDocument();
   });
 
-  it('renders the rail and the pane as workspace drawers below 768px', () => {
+  it('renders the rail as a workspace drawer below 768px', () => {
     mockViewport(true);
-    render(
-      <WorkspaceLayout {...slots()} railOpen paneOpen onToggleRail={noop} onTogglePane={noop} />
-    );
+    render(<WorkspaceLayout {...slots()} railOpen paneOpen={false} onToggleRail={noop} onTogglePane={noop} />);
 
     expect(screen.getByRole('dialog', { name: /chat history/i })).toBeInTheDocument();
+    expect(screen.getByTestId('chat-slot')).toBeInTheDocument();
+  });
+
+  it('renders one workspace drawer at a time below 768px', () => {
+    mockViewport(true);
+    render(<WorkspaceLayout {...slots()} railOpen paneOpen onToggleRail={noop} onTogglePane={noop} />);
+
+    expect(screen.queryByRole('dialog', { name: /chat history/i })).not.toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: /workspace pane/i })).toBeInTheDocument();
     expect(screen.getByTestId('chat-slot')).toBeInTheDocument();
   });

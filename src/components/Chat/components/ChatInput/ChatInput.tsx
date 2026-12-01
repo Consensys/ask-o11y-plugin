@@ -358,6 +358,15 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                 ))}
               </div>
             )}
+            {(onModeChange || onEffortChange) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-2">
+                  {onEffortChange && <EffortPicker effort={effort} onEffortChange={onEffortChange} />}
+                </div>
+                {onModeChange && <ModePicker mode={mode} onModeChange={onModeChange} />}
+              </div>
+            )}
+
             {committedSkill && (
               <div className="flex items-center gap-2 mb-2" aria-label="Skill will be activated">
                 <span
@@ -427,7 +436,6 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                   </div>
                 )}
 
-                {onEffortChange && <EffortPicker effort={effort} onEffortChange={onEffortChange} />}
 
                 {/* Loading indicator */}
                 {isGenerating && (
@@ -481,7 +489,6 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                   </button>
                 )}
 
-                {onModeChange && <ModePicker mode={mode} onModeChange={onModeChange} />}
 
                 {/* Enter/Send button */}
                 <button

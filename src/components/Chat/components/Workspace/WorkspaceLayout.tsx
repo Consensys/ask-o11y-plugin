@@ -88,7 +88,9 @@ export function WorkspaceLayout({
     return (
       <div data-testid="workspace" className="relative flex h-full w-full min-w-0 overflow-hidden">
         {chatColumn}
-        {railOpen && (
+        {/* One drawer at a time below 768px: the pane takes precedence so the
+            two overlays never stack on the same edge. */}
+        {railOpen && !paneOpen && (
           <>
             <div
               data-testid="workspace-rail-backdrop"
@@ -142,7 +144,7 @@ export function WorkspaceLayout({
       data-plugin-workspace-pane
       hidden={!paneOpen}
       className="relative flex-shrink-0 h-full flex flex-col overflow-hidden border-weak"
-      style={{ width: '40%', minWidth: 320, maxWidth: '65%', borderLeftWidth: paneSide === 'right' ? 1 : 0, borderRightWidth: paneSide === 'left' ? 1 : 0 }}
+      style={{ width: '32%', minWidth: 360, maxWidth: '55%', borderLeftWidth: paneSide === 'right' ? 1 : 0, borderRightWidth: paneSide === 'left' ? 1 : 0 }}
     >
       <button
         data-testid="workspace-toggle-pane"
