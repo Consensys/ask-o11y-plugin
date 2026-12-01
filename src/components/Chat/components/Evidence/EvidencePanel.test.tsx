@@ -24,7 +24,7 @@ function assistant(overrides: Partial<ChatMessage> = {}): ChatMessage {
 }
 
 describe('EvidencePanel', () => {
-  it('lists every item and expands the newest one', () => {
+  it('lists every item and expands the final report by default', () => {
     render(
       <EvidencePanel
         messages={[
@@ -39,8 +39,9 @@ describe('EvidencePanel', () => {
     expect(list).toHaveTextContent('Panel');
 
     const body = screen.getByTestId('evidence-body');
-    expect(body).toHaveAttribute('data-evidence-key', 'panel:1:0');
-    expect(screen.getByTestId('mock-graph')).toHaveTextContent('up');
+    expect(body).toHaveAttribute('data-evidence-key', 'report:0:0');
+    expect(screen.getByTestId('mock-report')).toHaveTextContent('first report');
+    expect(screen.queryByTestId('mock-graph')).not.toBeInTheDocument();
   });
 
   it('keeps the same items and the same expanded key after a follow-up', () => {
@@ -63,5 +64,14 @@ describe('EvidencePanel', () => {
     render(<EvidencePanel messages={[assistant({ content: 'plain answer' })]} />);
 
     expect(screen.getByText(/evidence appears here/i)).toBeInTheDocument();
+  });
+});
+
+describe('EvidencePanel default selection', () => {
+  it('expands the newest item when the session has no report', () => {
+    render(<EvidencePanel messages={[assistant({ content: '```promql\nup\n```' })]} />);
+
+    expect(screen.getByTestId('evidence-body')).toHaveAttribute('data-evidence-key', 'panel:0:0');
+    expect(screen.getByTestId('mock-graph')).toHaveTextContent('up');
   });
 });

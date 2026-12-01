@@ -81,12 +81,12 @@ export function EvidencePanel({ messages }: EvidencePanelProps): React.ReactElem
   const items = useMemo(() => deriveEvidence(messages), [messages]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
+  // The final report is the headline of the canvas; without one, the newest
+  // item wins. A citation list is never the first thing a user sees.
+  const latestReport = items.filter((item) => item.kind === 'report').slice(-1)[0];
+  const defaultKey = latestReport?.key ?? (items.length > 0 ? items[items.length - 1].key : null);
   const activeKey =
-    selectedKey && items.some((item) => item.key === selectedKey)
-      ? selectedKey
-      : items.length > 0
-        ? items[items.length - 1].key
-        : null;
+    selectedKey && items.some((item) => item.key === selectedKey) ? selectedKey : defaultKey;
   const activeItem = items.find((item) => item.key === activeKey);
 
   if (items.length === 0) {

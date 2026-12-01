@@ -6,7 +6,6 @@ import { Chat } from '../components/Chat';
 import { useAlertInvestigation } from '../hooks/useAlertInvestigation';
 import { useSessionUrl } from '../hooks/useSessionUrl';
 import { contextSummary, decodeContext } from '../services/contextPayload';
-import { testIds as chatTestIds } from '../components/testIds';
 import type { AppPluginSettings } from '../types/plugin';
 
 interface HomeProps {
@@ -86,7 +85,7 @@ function Home({ pluginSettings }: HomeProps): React.ReactElement {
 
       {contextChips.length > 0 && (
         <div
-          data-testid={chatTestIds.chat.handoffChips}
+          data-testid={testIds.chat.handoffChips}
           className="flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-weak"
           aria-label="Attached context"
         >

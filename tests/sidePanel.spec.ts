@@ -65,9 +65,11 @@ test.describe('Side Panel', () => {
     });
 
     await test.step('Open the workspace pane', async () => {
-      await page.getByRole('button', { name: 'Open workspace pane' }).click();
-
       const pane = page.locator('[data-plugin-workspace-pane]');
+      // A run that ends with a final report opens the pane on its own.
+      if (!(await pane.isVisible().catch(() => false))) {
+        await page.getByRole('button', { name: 'Open workspace pane' }).click();
+      }
       await expect(pane).toBeVisible();
 
       const chatWidthWithPane = await page.evaluate(() => {
@@ -81,8 +83,9 @@ test.describe('Side Panel', () => {
     await test.step('Collapse the pane and verify the chat expands', async () => {
       await page.getByRole('button', { name: 'Collapse workspace pane' }).click();
 
+      // The pane stays mounted when collapsed so the canvas keeps its state.
       const pane = page.locator('[data-plugin-workspace-pane]');
-      await expect(pane).toHaveCount(0);
+      await expect(pane).toBeHidden();
 
       const chatWidth = await page.evaluate(() => {
         const chat = document.querySelector('[data-testid="workspace-chat"]');

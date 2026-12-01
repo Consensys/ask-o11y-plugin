@@ -86,7 +86,7 @@ Sessions are scoped by the `X-Grafana-Org-Id` header. No role check exists in th
 25. `sessionId` must match `/^[a-zA-Z0-9\-_]{1,128}$/`, or it is removed from the URL. `ASSUMED` — `src/hooks/useSessionUrl.ts:12`
 26. A valid `sessionId` is checked with `getSession` before use, and a failure removes it. `ASSUMED` — `src/hooks/useSessionUrl.ts:47`
 27. Writing the session id uses `replaceState`, so it adds no history entry. `ASSUMED` — `src/hooks/useSessionUrl.ts:58`
-28. Home shows a spinner until URL validation finishes. `ASSUMED` — `src/pages/Home.tsx:37`
+28. Home shows a spinner until URL validation finishes. `ASSUMED` — `src/pages/Home.tsx:48`
 29. Create share posts `sessionId` and `sessionData` to `/api/sessions/share`. `ASSUMED` — `src/services/sessionShare.ts:58`
 30. `expiresInHours` wins over `expiresInDays` when both are given. `ASSUMED` — `src/services/sessionShare.ts:63`
 31. Reading a share rejects a payload without a `messages` array. `ASSUMED` — `src/services/sessionShare.ts:104`
@@ -125,7 +125,7 @@ Sessions are scoped by the `X-Grafana-Org-Id` header. No role check exists in th
 | --------------------------- | -------------------------------------------------- | ---------------------------------------------------------------- |
 | Session list fetch fails    | Stale list stays, no error shown                   | `src/components/Chat/hooks/useSessionManager.ts:51`              |
 | Session load returns 404    | History clears, URL clears                         | `src/components/Chat/hooks/useSessionManager.ts:126`             |
-| Delete fails                | Nothing changes, no error shown                    | `src/components/Chat/hooks/useSessionManager.ts:149`             |
+| Delete fails                | Nothing changes, no error shown                    | `src/components/Chat/hooks/useSessionManager.ts:159`             |
 | Share create fails          | Error text in the dialog                           | `src/components/Chat/components/ShareDialog/ShareDialog.tsx:123` |
 | Share id unknown or expired | "This share link is not found or has expired."     | `src/pages/SharedSession.tsx:26`                                 |
 | Share import fails          | "Failed to import session. Please try again."      | `src/pages/SharedSession.tsx:91`                                 |

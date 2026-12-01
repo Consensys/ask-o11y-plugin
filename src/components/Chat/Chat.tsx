@@ -16,7 +16,7 @@ import {
   McpConnectionsButton,
 } from './components';
 import { SidePanel } from './components/SidePanel/SidePanel';
-import { WorkspaceLayout } from './components/Workspace/WorkspaceLayout';
+import { useNarrowWorkspace, WorkspaceLayout } from './components/Workspace/WorkspaceLayout';
 import { WorkspacePane, WorkspacePaneTab } from './components/Workspace/WorkspacePane';
 import { EvidencePanel } from './components/Evidence/EvidencePanel';
 import { buildRunOverrides, ChatEffort, ChatMode, composeRunMessage } from './components/ChatInput/composerModes';
@@ -68,10 +68,20 @@ function ChatComponent({
   const [effort, setEffort] = useState<ChatEffort>('fast');
   const [attachments, setAttachments] = useState<ContextAttachment[]>([]);
   const [pendingContextPrefix, setPendingContextPrefix] = useState<string | undefined>(contextPrefix);
+  const narrow = useNarrowWorkspace();
 
   useEffect(() => {
     setPendingContextPrefix(contextPrefix);
   }, [contextPrefix]);
+
+  // Below 768px the rail and the pane are drawers closed over the chat: a
+  // window that narrows must not leave a full-screen empty drawer open.
+  useEffect(() => {
+    if (narrow) {
+      setIsPaneOpen(false);
+      setIsHistoryOpen(false);
+    }
+  }, [narrow]);
 
   const kioskModeEnabled = pluginSettings?.kioskModeEnabled ?? true;
   const chatPanelPosition = pluginSettings?.chatPanelPosition || 'right';

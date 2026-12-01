@@ -70,7 +70,7 @@ Datasource access is Grafana's own permission model. This code adds no role chec
 34. TraceQL `count`, `avg`, and `rate` pipeline functions are detected. `VERIFIED` — test `detects count aggregation in TraceQL pipelines`
 35. `useChatScene` builds a `SplitLayout` of `ChatInterfaceScene` and `GrafanaPageScene`. `VERIFIED` — `src/components/Chat/hooks/useChatScene.ts:30`
 36. `chatPanelPosition` `right` makes the Grafana page the primary pane at 0.4. `ASSUMED` — `src/components/Chat/hooks/useChatScene.ts:26`
-37. Scene state changes are pushed into the live scene objects. `ASSUMED` — `src/components/Chat/hooks/useChatScene.ts:103`
+37. Scene state changes are pushed into the live scene objects. `ASSUMED` — `src/components/Chat/hooks/useChatScene.ts:50`
 38. A scene build failure is captured and returned to the caller; it is not swallowed. `VERIFIED` — `src/components/Chat/hooks/useChatScene.ts:57`
 39. Tempo traces come from the datasource proxy with `limit` 20 and `spss` 3. `ASSUMED` — `src/components/Chat/components/TracesRenderer/TracesRenderer.tsx:106`
 40. A Tempo failure shows "Failed to fetch traces from Tempo". `ASSUMED` — `src/components/Chat/components/TracesRenderer/TracesRenderer.tsx:116`

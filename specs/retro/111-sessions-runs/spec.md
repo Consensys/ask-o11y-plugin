@@ -64,7 +64,7 @@ Both survive a pod restart when Redis is configured.
 
 Coverage: `VERIFIED` = code pointer or test; `ASSUMED` = code suggests, no test; `GAP` = missing or contradictory.
 
-1. `GET /api/sessions` returns metadata only, sorted by `UpdatedAt` descending. `VERIFIED` — `pkg/plugin/sessionstore.go:185`
+1. `GET /api/sessions` returns metadata only, sorted by `UpdatedAt` descending. `VERIFIED` — `pkg/plugin/sessionstore.go:235`
 2. `POST /api/sessions` creates the session, then sets it as current. `VERIFIED` — `pkg/plugin/plugin.go:2671`
 3. The store interface holds 14 methods, from `CreateSession` to `CleanupOld`. `VERIFIED` — `pkg/plugin/sessionstore.go:74`
 4. The owner key is `"<userID>:<orgID>"`; every read and write is scoped by it. `VERIFIED` — `pkg/plugin/sessionstore.go:94`
@@ -74,9 +74,9 @@ Coverage: `VERIFIED` = code pointer or test; `ASSUMED` = code suggests, no test;
 8. A session ID is 32 random bytes, base64url encoded without padding. `VERIFIED` — `pkg/plugin/shareutil.go:20`
 9. `SetCurrentSessionID` rejects a session the caller does not own. `VERIFIED` — `pkg/plugin/sessionstore.go:349`
 10. Deleting the current session clears the current pointer. `VERIFIED` — test `TestSessionStore_DeleteClearsCurrentSession`
-11. The in-memory store deletes sessions older than the TTL on `CleanupOld`; a TTL of zero disables the sweep. `VERIFIED` — `pkg/plugin/sessionstore.go:409`
+11. The in-memory store deletes sessions older than the TTL on `CleanupOld`; a TTL of zero disables the sweep. `VERIFIED` — `pkg/plugin/sessionstore.go:433`
 12. The Redis session blob TTL is refreshed on every mutation. `VERIFIED` — `pkg/plugin/sessionstore_redis.go:222`
-13. Redis mutations use a `WATCH` read-modify-write loop and retry on conflict. `VERIFIED` — `pkg/plugin/sessionstore_redis.go:194`
+13. Redis mutations use a `WATCH` read-modify-write loop and retry on conflict. `VERIFIED` — `pkg/plugin/sessionstore_redis.go:204`
 14. Concurrent appends lose no messages. `VERIFIED` — test `TestRedisSessionStore_AppendMessages_ConcurrentNoLostUpdates`
 15. Usage stats live in a separate hash and use `HINCRBY`, so concurrent runs add independently. `VERIFIED` — `pkg/plugin/sessionstore_redis.go:481`
 16. Concurrent increments lose no counts. `VERIFIED` — test `TestRedisSessionStore_IncrementStats_ConcurrentNoLostUpdates`
