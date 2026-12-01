@@ -1759,22 +1759,11 @@ func (p *Plugin) handlePromptDefaults(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	// The investigation/performance user-prompt templates now live only in the
+	// bundled skills. Those two keys were removed from the contract on
+	// 2026-12-01, together with the settings fields that fed them.
 	defaults := map[string]string{
 		"defaultSystemPrompt": DefaultSystemPrompt,
-	}
-	// The investigation/performance user-prompt templates now live in the
-	// bundled skills. The keys are always present for contract stability:
-	// an active skill contributes its (possibly overridden) template, and a
-	// disabled skill still falls back to the shipped bundled default.
-	for key, skillName := range map[string]string{
-		"investigationPrompt": skills.TypeSkillNames["investigation"],
-		"performancePrompt":   skills.TypeSkillNames["performance"],
-	} {
-		value := p.skillRegistry.BundledUserPrompt(skillName)
-		if s, ok := p.skillRegistry.Get(skillName); ok {
-			value = s.UserPrompt
-		}
-		defaults[key] = value
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(defaults)

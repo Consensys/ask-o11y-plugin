@@ -638,7 +638,7 @@ func TestReconstructAssistantMessage(t *testing.T) {
 func TestHandlePromptDefaults(t *testing.T) {
 	p := &Plugin{logger: log.DefaultLogger, skillRegistry: skills.NewRegistry(skills.Settings{}, log.DefaultLogger)}
 
-	t.Run("GET returns all three defaults", func(t *testing.T) {
+	t.Run("GET returns only defaultSystemPrompt", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/prompt-defaults", nil)
 		rec := httptest.NewRecorder()
 		p.handlePromptDefaults(rec, req)
@@ -657,6 +657,14 @@ func TestHandlePromptDefaults(t *testing.T) {
 		}
 		if body["defaultSystemPrompt"] != DefaultSystemPrompt {
 			t.Error("defaultSystemPrompt does not match Go constant")
+		}
+		if len(body) != 1 {
+			t.Errorf("response has %d keys, want 1: %v", len(body), body)
+		}
+		for _, removed := range []string{"investigationPrompt", "performancePrompt"} {
+			if _, ok := body[removed]; ok {
+				t.Errorf("%s is still returned, but the field was removed", removed)
+			}
 		}
 	})
 
