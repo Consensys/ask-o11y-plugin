@@ -4,14 +4,12 @@ import { AppPluginMeta, PluginConfigPageProps, PluginMeta } from '@grafana/data'
 import { config, getBackendSrv, locationService } from '@grafana/runtime';
 import {
   Alert,
-  Spinner,
   Tab,
   TabsBar,
 } from '@grafana/ui';
 import { mcp } from '@grafana/llm';
 import { testIds } from '../testIds';
 import { ValidationService } from '../../services/validation';
-import { PromptEditor } from './PromptEditor';
 import { SkillsTab } from './SkillsTab';
 import { WorkflowsTab } from './Workflows';
 import { ManageToolsModal } from './ManageToolsModal';
@@ -24,6 +22,7 @@ import { DisplaySection } from './sections/DisplaySection';
 import { RuntimeSection } from './sections/RuntimeSection';
 import { MCPServersSection } from './sections/MCPServersSection';
 import { ServiceGraphSection } from './sections/ServiceGraphSection';
+import { SystemPromptSection } from './sections/SystemPromptSection';
 import { normalizeHeaderKey } from './sections/headerKeys';
 import {
   BUILTIN_MCP_SERVER_ID,
@@ -1225,37 +1224,13 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
 
         {activeTab === 'workflows' && <WorkflowsTab onEditPrompt={handleEditPrompt} />}
 
-        {activeTab === 'prompts' && promptDefaults && (
-          <div>
-            <p className="text-sm text-secondary mb-3">
-              Customize the base system prompt used across all conversations. Templates use Go text/template syntax.
-              Domain workflows live in skills — edit them in the Skills tab.
-            </p>
-
-            {validationErrors.prompt && (
-              <Alert severity="error" title="System prompt not saved" className="mb-3">
-                {validationErrors.prompt}
-              </Alert>
-            )}
-
-            <PromptEditor
-              label="System Prompt"
-              description="Base instructions for the AI assistant across all conversation types."
-              currentValue={state.defaultSystemPrompt}
-              defaultValue={promptDefaults.defaultSystemPrompt}
-              onSave={(value) => savePrompt('defaultSystemPrompt', value)}
-              testIdPrefix={testIds.appConfig.promptEditor.system}
-            />
-          </div>
-        )}
-
-        {activeTab === 'prompts' && !promptDefaults && (
-          <div>
-            <div className="flex items-center gap-2 text-secondary text-sm">
-              <Spinner />
-              <span>Loading prompt templates...</span>
-            </div>
-          </div>
+        {activeTab === 'prompts' && (
+          <SystemPromptSection
+            promptDefaults={promptDefaults}
+            currentValue={state.defaultSystemPrompt}
+            error={validationErrors.prompt}
+            onSave={(value) => savePrompt('defaultSystemPrompt', value)}
+          />
         )}
 
         {activeTab === 'display' && (
