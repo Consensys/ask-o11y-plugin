@@ -5,6 +5,14 @@ All notable changes to the Ask O11y Grafana plugin will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.4](https://github.com/Consensys/ask-o11y-plugin/compare/v0.6.3...v0.6.4) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** patch critical and high frontend dependency advisories ([#278](https://github.com/Consensys/ask-o11y-plugin/issues/278)) ([53068e1](https://github.com/Consensys/ask-o11y-plugin/commit/53068e169345bf77e2e80338742ffe5b0eb0e98f))
+* **oauth:** redact URLs in errors and namespace the result key ([#279](https://github.com/Consensys/ask-o11y-plugin/issues/279)) ([6568106](https://github.com/Consensys/ask-o11y-plugin/commit/6568106e9db86cdf143a90ec5fcf23bfec61c4af))
+
 ## [0.6.3](https://github.com/Consensys/ask-o11y-plugin/compare/v0.6.2...v0.6.3) (2026-11-25)
 
 
