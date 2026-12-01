@@ -201,6 +201,30 @@ describe('useChat slash-command skills', () => {
     expect(userMessage?.content).toBe('find the hottest functions');
   });
 
+  it('lets an explicit slash command win over the composer mode skill', async () => {
+    const { result } = renderChatHook();
+
+    await act(async () => {
+      await result.current.sendMessage('/querying-profiles find hot functions', 'building-dashboards');
+    });
+
+    expect(runAgentDetachedMock).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'find hot functions', skills: ['querying-profiles'] })
+    );
+  });
+
+  it('uses the composer mode skill when the text has no slash command', async () => {
+    const { result } = renderChatHook();
+
+    await act(async () => {
+      await result.current.sendMessage('why is the API slow?', 'investigating-alerts');
+    });
+
+    expect(runAgentDetachedMock).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'why is the API slow?', skills: ['investigating-alerts'] })
+    );
+  });
+
   it('omits skills for a plain message', async () => {
     const { result } = renderChatHook();
 

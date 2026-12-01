@@ -19,6 +19,8 @@ import { SidePanel } from './components/SidePanel/SidePanel';
 import { WorkspaceLayout } from './components/Workspace/WorkspaceLayout';
 import { WorkspacePane, WorkspacePaneTab } from './components/Workspace/WorkspacePane';
 import { EvidencePanel } from './components/Evidence/EvidencePanel';
+import { buildRunOverrides, ChatEffort, ChatMode } from './components/ChatInput/composerModes';
+import type { ContextAttachment } from './components/ChatInput/contextSources';
 import { ChatInputRef } from './components/ChatInput/ChatInput';
 import { ChatErrorBoundary } from '../ErrorBoundary';
 import type { SessionMetadata } from './hooks/useSessionManager';
@@ -59,6 +61,9 @@ function ChatComponent({
   const [modelOptions, setModelOptions] = useState<LLMModelOption[]>([]);
   const [selectedModel, setSelectedModel] = useState<LLMModelSelection>('auto');
   const [skillCommands, setSkillCommands] = useState<SkillCommand[]>([]);
+  const [mode, setMode] = useState<ChatMode>('chat');
+  const [effort, setEffort] = useState<ChatEffort>('fast');
+  const [attachments, setAttachments] = useState<ContextAttachment[]>([]);
 
   const kioskModeEnabled = pluginSettings?.kioskModeEnabled ?? true;
   const chatPanelPosition = pluginSettings?.chatPanelPosition || 'right';
@@ -94,6 +99,8 @@ function ChatComponent({
 
   const skillNames = useMemo(() => skillCommands.map((command) => command.name), [skillCommands]);
 
+  const runOverrides = buildRunOverrides({ mode, effort, selectedModel });
+
   const {
     chatHistory,
     currentInput,
@@ -102,7 +109,6 @@ function ChatComponent({
     setCurrentInput,
     sendMessage,
     retryLastMessage,
-    handleKeyPress,
     clearChat,
     sessionManager,
     bottomSpacerRef,
@@ -118,7 +124,7 @@ function ChatComponent({
     readOnly,
     initialMessage,
     initialMessageType,
-    selectedModel,
+    runOverrides.model,
     initialSkill,
     skillNames
   );
@@ -159,6 +165,26 @@ function ChatComponent({
     [setCurrentInput]
   );
 
+  // The composer contributes the mode's skill and the attachment labels to the
+  // run. A slash command in the text still wins inside useChat.
+  const sendWithComposer = useCallback(() => {
+    const contextHint =
+      attachments.length > 0 ? `Context: ${attachments.map((attachment) => attachment.label).join(', ')}` : '';
+    const text = contextHint ? `${currentInput}${currentInput.trim() ? '\n\n' : ''}${contextHint}` : currentInput;
+    setAttachments([]);
+    void sendMessage(text, runOverrides.skill);
+  }, [attachments, currentInput, runOverrides.skill, sendMessage]);
+
+  const handleComposerKeyPress = useCallback(
+    (event: React.KeyboardEvent) => {
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        sendWithComposer();
+      }
+    },
+    [sendWithComposer]
+  );
+
   const currentSession = sessionManager.sessions.find((s: SessionMetadata) => s.id === sessionManager.currentSessionId);
   const currentSessionTitle = currentSession?.title;
   const sessionModel = currentSession?.model;
@@ -193,8 +219,8 @@ function ChatComponent({
       currentSessionTitle,
       currentModelLabel,
       setCurrentInput,
-      sendMessage,
-      handleKeyPress,
+      sendMessage: sendWithComposer,
+      handleKeyPress: handleComposerKeyPress,
       chatContainerRef,
       chatInputRef,
       bottomSpacerRef,
@@ -217,6 +243,12 @@ function ChatComponent({
       skillCommands,
       onSuggestionClick: handleSuggestionClick,
       onFollowUpPick: (text: string) => handleSuggestionClick(text),
+      mode,
+      onModeChange: setMode,
+      effort,
+      onEffortChange: setEffort,
+      attachments,
+      onAttachmentsChange: setAttachments,
       queuedMessageCount: messageQueue.length,
       onStopGeneration: stopGeneration,
       onResolveApproval: resolveApproval,
@@ -230,8 +262,8 @@ function ChatComponent({
       currentModelLabel,
       sessionManager.sessions.length,
       setCurrentInput,
-      sendMessage,
-      handleKeyPress,
+      sendWithComposer,
+      handleComposerKeyPress,
       chatContainerRef,
       chatInputRef,
       bottomSpacerRef,
@@ -244,6 +276,9 @@ function ChatComponent({
       readOnly,
       handleSuggestionClick,
       messageQueue.length,
+      mode,
+      effort,
+      attachments,
       stopGeneration,
       resolveApproval,
       retryLastMessage,

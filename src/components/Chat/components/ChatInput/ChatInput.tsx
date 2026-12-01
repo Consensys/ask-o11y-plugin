@@ -7,6 +7,10 @@ import { ValidationService } from '../../../../services/validation';
 import { getHoverButtonStyle } from '../../../../theme';
 import { testIds } from '../../../testIds';
 import type { SkillCommand } from '../../../../services/skillsClient';
+import { EffortPicker, ModePicker } from './ModePicker';
+import { ContextPicker } from './ContextPicker';
+import type { ChatEffort, ChatMode } from './composerModes';
+import type { ContextAttachment } from './contextSources';
 
 const TEXTAREA_MAX_ROWS = 25;
 const MAX_SLASH_MENU_ITEMS = 8;
@@ -23,6 +27,15 @@ interface ChatInputProps {
   onStopGeneration?: () => void;
   /** Pickable skills offered as /name slash commands. */
   skillCommands?: SkillCommand[];
+  /** Composer mode: Chat, Investigate, Dashboard or Learn. */
+  mode?: ChatMode;
+  onModeChange?: (mode: ChatMode) => void;
+  /** Composer effort: Fast or Deep. */
+  effort?: ChatEffort;
+  onEffortChange?: (effort: ChatEffort) => void;
+  /** Context attached with `@`, rendered as removable chips. */
+  attachments?: ContextAttachment[];
+  onAttachmentsChange?: (attachments: ContextAttachment[]) => void;
 }
 
 export interface ChatInputRef {
@@ -48,6 +61,12 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
       queuedMessageCount,
       onStopGeneration,
       skillCommands = [],
+      mode = 'chat',
+      onModeChange,
+      effort = 'fast',
+      onEffortChange,
+      attachments = [],
+      onAttachmentsChange,
     },
     ref
   ) => {
@@ -61,6 +80,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
     // Viewport coordinates for the portal-rendered menu (fixed positioning
     // escapes the overflow:hidden wrappers around the chat input area).
     const [menuAnchor, setMenuAnchor] = useState<{ bottom: number; left: number; width: number } | null>(null);
+    const [showContextPicker, setShowContextPicker] = useState(false);
     const theme = useTheme2();
     const styles = useStyles2(getStyles);
     const isComposingRef = useRef(false);
@@ -313,6 +333,31 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
         {/* Gradient border wrapper */}
         <div ref={inputBoxRef} className={cx(styles.gradientWrapper, styles.gradientGlow, validationError && 'opacity-50')}>
           <div className={cx(styles.gradientInner, 'px-5 py-4')}>
+            {attachments.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 mb-2" aria-label="Attached context">
+                {attachments.map((attachment) => (
+                  <span
+                    key={attachment.id}
+                    data-testid={`context-chip-${attachment.id}`}
+                    className={styles.skillChip}
+                  >
+                    {attachment.label}
+                    {onAttachmentsChange && (
+                      <button
+                        type="button"
+                        aria-label={`Remove ${attachment.label}`}
+                        onClick={() =>
+                          onAttachmentsChange(attachments.filter((item) => item.id !== attachment.id))
+                        }
+                        className="ml-1 hover:text-primary"
+                      >
+                        <Icon name="times" size="xs" />
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
             {committedSkill && (
               <div className="flex items-center gap-2 mb-2" aria-label="Skill will be activated">
                 <span
@@ -358,6 +403,31 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
               <div className="flex items-center gap-3">
                 {/* Left slot for optional actions */}
                 {leftSlot}
+
+                {onAttachmentsChange && (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      aria-label="Add context"
+                      data-testid="context-picker-button"
+                      aria-expanded={showContextPicker}
+                      onClick={() => setShowContextPicker((open) => !open)}
+                      className={cx('p-2 rounded-md transition-colors', styles.hoverButton)}
+                      style={{ color: theme.colors.text.secondary }}
+                    >
+                      <Icon name="at" size="md" />
+                    </button>
+                    {showContextPicker && (
+                      <ContextPicker
+                        attachments={attachments}
+                        onAttachmentsChange={onAttachmentsChange}
+                        onClose={() => setShowContextPicker(false)}
+                      />
+                    )}
+                  </div>
+                )}
+
+                {onEffortChange && <EffortPicker effort={effort} onEffortChange={onEffortChange} />}
 
                 {/* Loading indicator */}
                 {isGenerating && (
@@ -410,6 +480,8 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                     <Icon name="square-shape" size="lg" />
                   </button>
                 )}
+
+                {onModeChange && <ModePicker mode={mode} onModeChange={onModeChange} />}
 
                 {/* Enter/Send button */}
                 <button

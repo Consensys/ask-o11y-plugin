@@ -5,6 +5,8 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ChatInput, ChatInputRef } from './ChatInput';
+import { buildRunOverrides } from './composerModes';
+import type { ContextAttachment } from './contextSources';
 
 // Mock Grafana UI
 const mockTheme = {
@@ -55,6 +57,14 @@ const mockTheme = {
     },
   },
 };
+
+jest.mock('./contextSources', () => ({
+  loadContextSources: jest.fn().mockResolvedValue({
+    datasources: [{ id: 'datasource:prom', kind: 'datasource', label: 'Prometheus', datasourceUid: 'prom' }],
+    dashboards: [{ id: 'dashboard:d1', kind: 'dashboard', label: 'Service overview' }],
+    labels: [{ id: 'label:prom:cluster', kind: 'label', label: 'cluster', datasourceUid: 'prom' }],
+  }),
+}));
 
 jest.mock('@grafana/ui', () => ({
   useTheme2: () => mockTheme,
@@ -424,5 +434,76 @@ describe('ChatInput slash menu portal', () => {
     expect(menu.parentElement).toBe(document.body);
     expect(menu.style.position).toBe('fixed');
     expect(menu.style.zIndex).toBe('1000');
+  });
+});
+
+describe('composer mode, effort and context', () => {
+  const baseProps = {
+    currentInput: '',
+    isGenerating: false,
+    setCurrentInput: jest.fn(),
+    sendMessage: jest.fn(),
+    handleKeyPress: jest.fn(),
+    queuedMessageCount: 0,
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('reports every mode the user picks', () => {
+    const onModeChange = jest.fn();
+    render(<ChatInput {...baseProps} mode="chat" onModeChange={onModeChange} />);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Investigate' }));
+    expect(onModeChange).toHaveBeenLastCalledWith('investigate');
+    fireEvent.click(screen.getByRole('radio', { name: 'Dashboard' }));
+    expect(onModeChange).toHaveBeenLastCalledWith('dashboard');
+    fireEvent.click(screen.getByRole('radio', { name: 'Learn' }));
+    expect(onModeChange).toHaveBeenLastCalledWith('learn');
+    fireEvent.click(screen.getByRole('radio', { name: 'Chat' }));
+    expect(onModeChange).toHaveBeenLastCalledWith('chat');
+  });
+
+  it('reports the effort the user picks', () => {
+    const onEffortChange = jest.fn();
+    render(<ChatInput {...baseProps} effort="fast" onEffortChange={onEffortChange} />);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Deep' }));
+    expect(onEffortChange).toHaveBeenCalledWith('deep');
+  });
+
+  it('attaches context from the @ picker and removes it from the chip', async () => {
+    const onAttachmentsChange = jest.fn();
+    const { rerender } = render(
+      <ChatInput {...baseProps} attachments={[]} onAttachmentsChange={onAttachmentsChange} />
+    );
+
+    fireEvent.click(screen.getByLabelText('Add context'));
+    fireEvent.click(await screen.findByText('Prometheus'));
+
+    const attached = onAttachmentsChange.mock.calls[0][0] as ContextAttachment[];
+    expect(attached).toEqual([expect.objectContaining({ kind: 'datasource', label: 'Prometheus' })]);
+
+    rerender(<ChatInput {...baseProps} attachments={attached} onAttachmentsChange={onAttachmentsChange} />);
+    fireEvent.click(screen.getByLabelText('Remove Prometheus'));
+
+    expect(onAttachmentsChange).toHaveBeenLastCalledWith([]);
+  });
+});
+
+describe('buildRunOverrides', () => {
+  it('maps modes to skills and effort to the model slot', () => {
+    expect(buildRunOverrides({ mode: 'investigate', effort: 'fast', selectedModel: 'auto' })).toEqual({
+      skill: 'investigating-alerts',
+      model: 'base',
+    });
+    expect(buildRunOverrides({ mode: 'dashboard', effort: 'fast', selectedModel: 'auto' }).skill).toBe(
+      'building-dashboards'
+    );
+    expect(buildRunOverrides({ mode: 'learn', effort: 'fast', selectedModel: 'auto' }).skill).toBeUndefined();
+    expect(buildRunOverrides({ mode: 'chat', effort: 'fast', selectedModel: 'auto' }).skill).toBeUndefined();
+    expect(buildRunOverrides({ mode: 'chat', effort: 'deep', selectedModel: 'auto' }).model).toBe('large');
+    expect(buildRunOverrides({ mode: 'chat', effort: 'deep', selectedModel: 'base' }).model).toBe('base');
   });
 });
