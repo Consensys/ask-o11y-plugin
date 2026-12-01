@@ -384,7 +384,7 @@ describe('Components/AppConfig', () => {
     fireEvent.change(screen.getAllByPlaceholderText('https://mcp-server.example.com').at(-1)!, {
       target: { value: 'https://mcp.example.com/mcp' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /save mcp servers/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
 
     const post = mockFetch.mock.calls
       .map(([options]: [FetchOptions]) => options)
@@ -399,7 +399,7 @@ describe('Components/AppConfig', () => {
     openSettingsTab('MCP servers');
     fireEvent.click(screen.getByTestId(testIds.appConfig.addMcpServerButton));
 
-    fireEvent.click(screen.getByRole('button', { name: /save mcp servers/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
 
     expect(screen.getByText('Server URL is required')).toBeInTheDocument();
     expect(mockFetch.mock.calls.some(([options]) => options.method === 'POST')).toBe(false);
@@ -418,7 +418,7 @@ describe('Components/AppConfig', () => {
     fireEvent.change(screen.getByTestId(testIds.appConfig.mcpServerTimeoutInput('srv-1')), {
       target: { value: '4000' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /save mcp servers/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
 
     expect(screen.getByText('Enter a value from 0 to 3600')).toBeInTheDocument();
     expect(mockFetch.mock.calls.some(([options]) => options.method === 'POST')).toBe(false);

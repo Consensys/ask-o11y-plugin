@@ -2,12 +2,17 @@ import React from 'react';
 import { Alert, Button, Icon } from '@grafana/ui';
 import type { SectionSaveState } from './sections/types';
 
+export interface SectionSaveBarProps extends SectionSaveState {
+  /** Optional test id, for a section whose save control a test targets. */
+  testId?: string;
+}
+
 /**
  * The save control for one settings-form section, with its confirmation and its
  * error. Action-driven sections (Skills, Workflows, System prompt) keep their
  * own save controls and do not render this.
  */
-export function SectionSaveBar({ dirty, status, error, disabled, onSave }: SectionSaveState): React.ReactElement {
+export function SectionSaveBar({ dirty, status, error, disabled, onSave, testId }: SectionSaveBarProps): React.ReactElement {
   const saving = status === 'saving';
 
   return (
@@ -24,7 +29,7 @@ export function SectionSaveBar({ dirty, status, error, disabled, onSave }: Secti
             Saved
           </span>
         )}
-        <Button onClick={onSave} disabled={!dirty || saving || disabled} variant="primary">
+        <Button onClick={onSave} disabled={!dirty || saving || disabled} variant="primary" data-testid={testId}>
           Save changes
         </Button>
       </div>
