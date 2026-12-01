@@ -40,3 +40,32 @@ export function buildRunOverrides({
     model: selectedModel === 'auto' ? EFFORT_MODEL[effort] : selectedModel,
   };
 }
+
+export interface ComposerMessageInput {
+  input: string;
+  attachments: Array<{ label: string }>;
+  contextPrefix?: string;
+}
+
+/**
+ * Builds the message the run receives from the composer. Returns null when
+ * there is nothing to send: a pending handoff prefix alone must not start a
+ * run. Contexts are appended so a leading /skill command still parses.
+ */
+export function composeRunMessage({ input, attachments, contextPrefix }: ComposerMessageInput): string | null {
+  if (!input.trim() && attachments.length === 0) {
+    return null;
+  }
+
+  const hints = [
+    attachments.length > 0 ? `Context: ${attachments.map((attachment) => attachment.label).join(', ')}` : '',
+    contextPrefix ?? '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  if (!hints) {
+    return input;
+  }
+  return `${input}${input.trim() ? '\n\n' : ''}${hints}`;
+}

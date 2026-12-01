@@ -107,24 +107,23 @@ export function WorkspaceLayout({
           </>
         )}
         {paneOpen && (
-          <>
-            <div
-              data-testid="workspace-pane-backdrop"
-              className="absolute inset-0 z-40"
-              style={{ backgroundColor: theme.isDark ? 'rgba(0,0,0,0.6)' : 'rgba(0,0,0,0.4)' }}
-              onClick={onTogglePane}
-            />
-            <div
-              role="dialog"
-              aria-label="Workspace pane"
-              data-testid="workspace-pane-drawer"
-              data-plugin-workspace-pane
-              className={`absolute inset-y-0 ${drawerSide} z-50 w-full max-w-[92%] overflow-hidden shadow-xl`}
-            >
-              {pane}
-            </div>
-          </>
+          <div
+            data-testid="workspace-pane-backdrop"
+            className="absolute inset-0 z-40"
+            style={{ backgroundColor: theme.isDark ? 'rgba(0,0,0,0.6)' : 'rgba(0,0,0,0.4)' }}
+            onClick={onTogglePane}
+          />
         )}
+        <div
+          role="dialog"
+          aria-label="Workspace pane"
+          data-testid="workspace-pane-drawer"
+          data-plugin-workspace-pane
+          hidden={!paneOpen}
+          className={`absolute inset-y-0 ${drawerSide} z-50 w-full max-w-[92%] overflow-hidden shadow-xl`}
+        >
+          {pane}
+        </div>
       </div>
     );
   }
@@ -135,10 +134,13 @@ export function WorkspaceLayout({
     </aside>
   ) : null;
 
-  const paneColumn = paneOpen ? (
+  // The pane stays mounted when collapsed so the evidence selection and the
+  // embedded page survive. Only the narrow drawer is hidden while closed.
+  const paneColumn = (
     <aside
       data-testid="workspace-pane"
       data-plugin-workspace-pane
+      hidden={!paneOpen}
       className="relative flex-shrink-0 h-full flex flex-col overflow-hidden border-weak"
       style={{ width: '40%', minWidth: 320, maxWidth: '65%', borderLeftWidth: paneSide === 'right' ? 1 : 0, borderRightWidth: paneSide === 'left' ? 1 : 0 }}
     >
@@ -157,7 +159,7 @@ export function WorkspaceLayout({
       </button>
       {pane}
     </aside>
-  ) : null;
+  );
 
   return (
     <div data-testid="workspace" className="flex h-full w-full min-w-0 overflow-hidden">

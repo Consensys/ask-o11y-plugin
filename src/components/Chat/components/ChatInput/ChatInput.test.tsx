@@ -5,7 +5,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ChatInput, ChatInputRef } from './ChatInput';
-import { buildRunOverrides } from './composerModes';
+import { buildRunOverrides, composeRunMessage } from './composerModes';
 import type { ContextAttachment } from './contextSources';
 
 // Mock Grafana UI
@@ -505,5 +505,27 @@ describe('buildRunOverrides', () => {
     expect(buildRunOverrides({ mode: 'chat', effort: 'fast', selectedModel: 'auto' }).skill).toBeUndefined();
     expect(buildRunOverrides({ mode: 'chat', effort: 'deep', selectedModel: 'auto' }).model).toBe('large');
     expect(buildRunOverrides({ mode: 'chat', effort: 'deep', selectedModel: 'base' }).model).toBe('base');
+  });
+});
+
+describe('composeRunMessage', () => {
+  it('does not start a run when only the handoff prefix is pending', () => {
+    expect(composeRunMessage({ input: '', attachments: [], contextPrefix: 'Context from Grafana: Service overview' })).toBeNull();
+  });
+
+  it('appends attachments and the handoff prefix after the user text', () => {
+    expect(
+      composeRunMessage({
+        input: '/investigating-alerts why is the API slow?',
+        attachments: [{ label: 'Prometheus' }],
+        contextPrefix: 'Context from Grafana: Service overview',
+      })
+    ).toBe(
+      '/investigating-alerts why is the API slow?\n\nContext: Prometheus · Context from Grafana: Service overview'
+    );
+  });
+
+  it('sends only the attachment context when the user attached without typing', () => {
+    expect(composeRunMessage({ input: '', attachments: [{ label: 'Prometheus' }] })).toBe('Context: Prometheus');
   });
 });

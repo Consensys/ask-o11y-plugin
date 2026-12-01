@@ -19,7 +19,7 @@ import { SidePanel } from './components/SidePanel/SidePanel';
 import { WorkspaceLayout } from './components/Workspace/WorkspaceLayout';
 import { WorkspacePane, WorkspacePaneTab } from './components/Workspace/WorkspacePane';
 import { EvidencePanel } from './components/Evidence/EvidencePanel';
-import { buildRunOverrides, ChatEffort, ChatMode } from './components/ChatInput/composerModes';
+import { buildRunOverrides, ChatEffort, ChatMode, composeRunMessage } from './components/ChatInput/composerModes';
 import type { ContextAttachment } from './components/ChatInput/contextSources';
 import { ChatInputRef } from './components/ChatInput/ChatInput';
 import { ChatErrorBoundary } from '../ErrorBoundary';
@@ -176,14 +176,12 @@ function ChatComponent({
   // The composer contributes the mode's skill and the attachment labels to the
   // run. A slash command in the text still wins inside useChat.
   const sendWithComposer = useCallback(() => {
-    const contextHint =
-      attachments.length > 0 ? `Context: ${attachments.map((attachment) => attachment.label).join(', ')}` : '';
-    const hint = [contextHint, pendingContextPrefix].filter(Boolean).join(' · ');
-    const text = hint ? `${currentInput}${currentInput.trim() ? '\n\n' : ''}${hint}` : currentInput;
+    const text = composeRunMessage({ input: currentInput, attachments, contextPrefix: pendingContextPrefix });
+    if (text === null) {
+      return;
+    }
     setAttachments([]);
     setPendingContextPrefix(undefined);
-    // Appended, not prepended: a leading /skill command must stay first so the
-    // existing slash parsing keeps working.
     void sendMessage(text, runOverrides.skill);
   }, [attachments, currentInput, pendingContextPrefix, runOverrides.skill, sendMessage]);
 

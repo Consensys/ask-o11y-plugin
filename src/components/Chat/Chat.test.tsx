@@ -23,6 +23,15 @@ const slots = () => ({
 
 const noop = () => {};
 
+function CounterPane() {
+  const [count, setCount] = React.useState(0);
+  return (
+    <button data-testid="pane-counter" onClick={() => setCount((value) => value + 1)}>
+      {count}
+    </button>
+  );
+}
+
 describe('Chat workspace shell', () => {
   afterEach(() => {
     // @ts-expect-error jsdom does not implement matchMedia
@@ -53,7 +62,9 @@ describe('Chat workspace shell', () => {
 
     rerender(<WorkspaceLayout {...slots()} railOpen paneOpen={false} onToggleRail={noop} onTogglePane={onTogglePane} />);
 
-    expect(screen.queryByTestId('pane-slot')).not.toBeInTheDocument();
+    // Collapsing must not unmount the pane: its selection and the embedded page
+    // have to survive a reopen.
+    expect(screen.getByTestId('pane-slot')).not.toBeVisible();
     expect(screen.getByTestId('chat-slot')).toBeInTheDocument();
   });
 
@@ -66,5 +77,28 @@ describe('Chat workspace shell', () => {
     expect(screen.getByRole('dialog', { name: /chat history/i })).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: /workspace pane/i })).toBeInTheDocument();
     expect(screen.getByTestId('chat-slot')).toBeInTheDocument();
+  });
+});
+
+describe('Chat workspace pane state', () => {
+  afterEach(() => {
+    // @ts-expect-error jsdom does not implement matchMedia
+    delete window.matchMedia;
+  });
+
+  it('keeps the pane state across a collapse and reopen', () => {
+    mockViewport(false);
+    const slotsWithCounter = { ...slots(), pane: <CounterPane /> };
+    const { rerender } = render(
+      <WorkspaceLayout {...slotsWithCounter} railOpen paneOpen onToggleRail={noop} onTogglePane={noop} />
+    );
+
+    fireEvent.click(screen.getByTestId('pane-counter'));
+    expect(screen.getByTestId('pane-counter')).toHaveTextContent('1');
+
+    rerender(<WorkspaceLayout {...slotsWithCounter} railOpen paneOpen={false} onToggleRail={noop} onTogglePane={noop} />);
+    rerender(<WorkspaceLayout {...slotsWithCounter} railOpen paneOpen onToggleRail={noop} onTogglePane={noop} />);
+
+    expect(screen.getByTestId('pane-counter')).toHaveTextContent('1');
   });
 });
