@@ -605,6 +605,18 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       if (fresh.secureJsonFields) {
         setSecureJsonFields(fresh.secureJsonFields);
       }
+      if (tab === 'mcp') {
+        // The write consumed the pending resets and deletes, and the server is
+        // now the truth for header values. Without this the MCP section stays
+        // dirty forever, because the form holds typed secrets the payload
+        // blanked.
+        setResetSecureKeys(new Set());
+        setDeletedSecureKeys(new Set());
+        if (fresh.jsonData) {
+          const savedServers = fresh.jsonData.mcpServers;
+          setState((prev) => ({ ...prev, mcpServers: savedServers ?? prev.mcpServers }));
+        }
+      }
     } catch {
       // The write succeeded. The next mount re-reads.
     }
@@ -1037,6 +1049,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       return;
     }
     setValidationErrors((prev) => ({ ...prev, prompt: undefined }));
+    setState((prev) => ({ ...prev, [field]: value }));
     void saveSection('prompts', {
       enabled,
       pinned,
@@ -1209,7 +1222,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
             onRemoveHeader={removeHeader}
             onOpenTools={openManageTools}
             onResetSecureKey={(secureKey) => setResetSecureKeys((prev) => new Set(prev).add(secureKey))}
-            save={{ ...saveStateFor('mcp'), onSave: onSubmitMCPServers }}
+            save={{ ...saveStateFor('mcp', isLocalGrafanaPortInvalid), onSave: onSubmitMCPServers }}
           />
         )}
 

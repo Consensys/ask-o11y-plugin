@@ -53,7 +53,7 @@ export function DisplaySection({
       </Field>
 
       <div className="mt-4">
-        <SectionSaveBar {...save} />
+        <SectionSaveBar {...save} testId={testIds.appConfig.submit} />
       </div>
     </SettingsCard>
   );

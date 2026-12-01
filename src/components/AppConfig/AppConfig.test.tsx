@@ -662,6 +662,82 @@ describe('Components/AppConfig', () => {
     expect((jsonData as unknown as Record<string, unknown>).graphitiAutoSaveSessionsDisabled).toBeUndefined();
   });
 
+  test('keeps the Display save control test id', () => {
+    render(<AppConfig {...props} />);
+
+    expect(screen.getByTestId(testIds.appConfig.submit)).toBeInTheDocument();
+  });
+
+  test('blocks the MCP save when the local Grafana port is out of range', () => {
+    render(<AppConfig {...props} />);
+    openSettingsTab('MCP servers');
+
+    fireEvent.click(screen.getByRole('switch', { name: /use local grafana endpoint/i }));
+
+    const port = screen.getByDisplayValue('3000');
+    fireEvent.change(port, { target: { value: '99999' } });
+
+    expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled();
+  });
+
+  test('clears the MCP dirty marker after a save that adds a header', async () => {
+    props.plugin.meta.jsonData = {
+      mcpServers: [
+        {
+          id: 'srv-1',
+          name: 'Srv',
+          url: 'https://mcp.example.com/mcp',
+          enabled: true,
+          type: 'streamable-http',
+        },
+      ],
+    } as AppPluginSettings;
+
+    render(<AppConfig {...props} />);
+    openSettingsTab('MCP servers');
+
+    fireEvent.click(screen.getByTestId(testIds.appConfig.mcpServerAdvancedToggle('srv-1')));
+    fireEvent.click(screen.getByTestId(testIds.appConfig.mcpServerAddHeaderButton('srv-1')));
+    fireEvent.change(screen.getByTestId(testIds.appConfig.mcpServerHeaderKeyInput('srv-1', 0)), {
+      target: { value: 'Authorization' },
+    });
+    fireEvent.change(screen.getByTestId(testIds.appConfig.mcpServerHeaderValueInput('srv-1', 0)), {
+      target: { value: 'Bearer token' },
+    });
+
+    expect(screen.getByText('MCP servers *')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    await waitFor(() => expect(screen.queryByText('MCP servers *')).not.toBeInTheDocument());
+  });
+
+  test('clears the System prompt dirty marker after the editor saves', async () => {
+    props.plugin.meta.jsonData = { defaultSystemPrompt: 'old prompt' } as AppPluginSettings;
+    render(<AppConfig {...props} />);
+    openSettingsTab('System prompt');
+
+    const prefix = testIds.appConfig.promptEditor.system;
+    const startGets = mockFetch.mock.calls.length;
+    fireEvent.click(await screen.findByTestId(`${prefix}-edit-button`));
+    fireEvent.change(await screen.findByTestId(`${prefix}-textarea`), {
+      target: { value: 'You are a careful assistant.' },
+    });
+    fireEvent.click(await screen.findByTestId(`${prefix}-save-button`));
+
+    // Wait for the full save chain (POST, then the settings re-read), so the
+    // assertion checks the state after the save has landed.
+    await waitFor(() =>
+      expect(
+        mockFetch.mock.calls
+          .slice(startGets)
+          .some(([options]: [FetchOptions]) => options.method === 'GET' && options.url?.endsWith('/settings'))
+      ).toBe(true)
+    );
+
+    await waitFor(() => expect(screen.queryByText('System prompt *')).not.toBeInTheDocument());
+  });
+
   test('saves without reloading the window', async () => {
     const reload = jest.fn();
     const originalLocation = window.location;
