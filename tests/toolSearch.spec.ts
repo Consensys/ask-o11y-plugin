@@ -18,7 +18,7 @@ test.describe('Tool discovery settings', () => {
     await budgetInput.clear();
     await budgetInput.fill('7500');
 
-    const saveButton = page.getByRole('button', { name: /Save agent runtime/i });
+    const saveButton = page.getByRole('button', { name: /Save changes/i });
     await expect(saveButton).toBeEnabled();
 
     const saveResponse = appConfigPage.waitForSettingsResponse();

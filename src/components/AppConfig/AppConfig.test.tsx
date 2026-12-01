@@ -738,6 +738,60 @@ describe('Components/AppConfig', () => {
     await waitFor(() => expect(screen.queryByText('System prompt *')).not.toBeInTheDocument());
   });
 
+  test('clears the dirty marker after resetting the prompt to the default', async () => {
+    props.plugin.meta.jsonData = { defaultSystemPrompt: 'custom prompt' } as AppPluginSettings;
+    render(<AppConfig {...props} />);
+    openSettingsTab('System prompt');
+
+    const prefix = testIds.appConfig.promptEditor.system;
+    fireEvent.click(await screen.findByTestId(`${prefix}-edit-button`));
+    fireEvent.click(await screen.findByTestId(`${prefix}-reset-button`));
+    fireEvent.click(await screen.findByTestId(`${prefix}-save-button`));
+
+    await waitFor(() =>
+      expect(
+        mockFetch.mock.calls.some(
+          ([options]: [FetchOptions]) => options.method === 'GET' && options.url?.endsWith('/settings')
+        )
+      ).toBe(true)
+    );
+    await waitFor(() => expect(screen.queryByText('System prompt *')).not.toBeInTheDocument());
+  });
+
+  test('clears the MCP dirty marker even when the re-read fails', async () => {
+    props.plugin.meta.jsonData = {
+      mcpServers: [
+        { id: 'srv-1', name: 'Srv', url: 'https://mcp.example.com/mcp', enabled: true, type: 'streamable-http' },
+      ],
+    } as AppPluginSettings;
+    mockFetch.mockImplementation((options: FetchOptions) => {
+      if (options.url?.endsWith('/settings')) {
+        if (options.method === 'POST') {
+          return of({ data: {} });
+        }
+        return throwError(() => new Error('Forbidden'));
+      }
+      return of({ data: { defaultSystemPrompt: 'mock system prompt' } });
+    });
+
+    render(<AppConfig {...props} />);
+    openSettingsTab('MCP servers');
+
+    fireEvent.click(screen.getByTestId(testIds.appConfig.mcpServerAdvancedToggle('srv-1')));
+    fireEvent.click(screen.getByTestId(testIds.appConfig.mcpServerAddHeaderButton('srv-1')));
+    fireEvent.change(screen.getByTestId(testIds.appConfig.mcpServerHeaderKeyInput('srv-1', 0)), {
+      target: { value: 'Authorization' },
+    });
+    fireEvent.change(screen.getByTestId(testIds.appConfig.mcpServerHeaderValueInput('srv-1', 0)), {
+      target: { value: 'Bearer token' },
+    });
+    expect(screen.getByText('MCP servers *')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    await waitFor(() => expect(screen.queryByText('MCP servers *')).not.toBeInTheDocument());
+  });
+
   test('saves without reloading the window', async () => {
     const reload = jest.fn();
     const originalLocation = window.location;

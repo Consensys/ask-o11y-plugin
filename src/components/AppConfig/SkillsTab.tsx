@@ -9,7 +9,7 @@ interface SkillsTabProps {
   /** Entries currently persisted in plugin jsonData. */
   savedEntries: Record<string, SkillEntry>;
   /** Persists new entries through the plugin admin API and reloads. */
-  onSaveEntries: (entries: Record<string, SkillEntry>) => void;
+  onSaveEntries: (entries: Record<string, SkillEntry>) => Promise<void>;
   /** Skill whose editor opens as soon as the list loads (Workflows tab link). */
   focusSkill?: string;
   /** Called once the focus skill's editor opened, so the focus is one-shot. */
@@ -59,8 +59,14 @@ export function SkillsTab({ savedEntries, onSaveEntries, focusSkill, onFocusCons
 
   const entries = useMemo(() => savedEntries ?? {}, [savedEntries]);
 
-  const persist = (next: Record<string, SkillEntry>) => {
-    onSaveEntries(next);
+  const persist = async (next: Record<string, SkillEntry>) => {
+    await onSaveEntries(next);
+    // The save no longer reloads the page, so the list is refreshed in place to
+    // pick up added, deleted and reset skills.
+    const list = await listSkillsWithContent().catch(() => null);
+    if (list) {
+      setSkills(list);
+    }
   };
 
   const setEntry = (name: string, entry: SkillEntry | null) => {
@@ -70,7 +76,7 @@ export function SkillsTab({ savedEntries, onSaveEntries, focusSkill, onFocusCons
     } else {
       next[name] = entry;
     }
-    persist(next);
+    void persist(next);
   };
 
   const handleToggle = (info: SkillInfo, enabled: boolean) => {
@@ -195,7 +201,7 @@ export function SkillsTab({ savedEntries, onSaveEntries, focusSkill, onFocusCons
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <Switch
-                    value={info.enabled}
+                    value={entry?.enabled ?? info.enabled}
                     onChange={(e) => handleToggle(info, e.currentTarget.checked)}
                     aria-label={`Enable ${info.name}`}
                     data-testid={testIds.appConfig.skills.toggle(info.name)}

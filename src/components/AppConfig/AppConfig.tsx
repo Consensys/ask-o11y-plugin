@@ -596,6 +596,15 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     setPluginSettings(jsonData);
     setSavedJsonData(jsonData);
 
+    if (tab === 'mcp') {
+      // The write consumed the pending resets and deletes, and the payload is
+      // now the truth for header values. Do this before the re-read, so a failed
+      // GET cannot leave the section dirty forever.
+      setResetSecureKeys(new Set());
+      setDeletedSecureKeys(new Set());
+      setState((prev) => ({ ...prev, mcpServers: jsonData.mcpServers ?? prev.mcpServers }));
+    }
+
     try {
       const fresh = await fetchPluginSettings(plugin.meta.id);
       if (fresh.jsonData) {
@@ -604,18 +613,6 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       }
       if (fresh.secureJsonFields) {
         setSecureJsonFields(fresh.secureJsonFields);
-      }
-      if (tab === 'mcp') {
-        // The write consumed the pending resets and deletes, and the server is
-        // now the truth for header values. Without this the MCP section stays
-        // dirty forever, because the form holds typed secrets the payload
-        // blanked.
-        setResetSecureKeys(new Set());
-        setDeletedSecureKeys(new Set());
-        if (fresh.jsonData) {
-          const savedServers = fresh.jsonData.mcpServers;
-          setState((prev) => ({ ...prev, mcpServers: savedServers ?? prev.mcpServers }));
-        }
       }
     } catch {
       // The write succeeded. The next mount re-reads.
@@ -1049,7 +1046,8 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       return;
     }
     setValidationErrors((prev) => ({ ...prev, prompt: undefined }));
-    setState((prev) => ({ ...prev, [field]: value }));
+    const effectivePrompt = value || promptDefaults?.defaultSystemPrompt || '';
+    setState((prev) => ({ ...prev, [field]: effectivePrompt }));
     void saveSection('prompts', {
       enabled,
       pinned,
@@ -1060,8 +1058,8 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     });
   }
 
-  function saveSkillEntries(entries: Record<string, SkillEntry>) {
-    void saveSection('skills', {
+  async function saveSkillEntries(entries: Record<string, SkillEntry>): Promise<void> {
+    await saveSection('skills', {
       enabled,
       pinned,
       jsonData: {

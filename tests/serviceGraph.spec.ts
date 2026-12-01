@@ -37,7 +37,7 @@ test.describe('Service Graph settings', () => {
 
     await openSettingsTab(page, 'service-graph');
 
-    await expect(page.getByRole('group', { name: /service graph/i })).toBeVisible();
+    await expect(page.getByRole('region', { name: /scan and limits/i })).toBeVisible();
     await expect(page.locator('[data-testid="data-testid ac-service-graph-summary"]')).toContainText('2 services');
     await expect(page.locator('[data-testid="data-testid ac-service-graph-summary"]')).toContainText('4 nodes');
     await expect(page.locator('[data-testid="data-testid ac-service-graph-summary"]')).toContainText('3 links');
@@ -59,6 +59,6 @@ test.describe('Service Graph settings', () => {
     await gotoPage('/topology');
 
     await expect(page.getByRole('heading', { name: 'Ask O11y Assistant' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Service Graph' })).not.toBeVisible();
+    await expect(page.locator('[data-testid="data-testid ac-settings-tab-panel-service-graph"]')).toHaveCount(0);
   });
 });

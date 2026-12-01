@@ -5,10 +5,12 @@ async function openSettingsTab(page: Page, tabId: string) {
   await page.locator(`[data-testid="data-testid ac-settings-tab-${tabId}"]`).click();
 }
 
-test.describe('LLM Settings', () => {
+test.describe('Runtime settings', () => {
   test('should save valid config and reject invalid token limits', async ({ appConfigPage, page }) => {
+    await openSettingsTab(page, 'agent-runtime');
+
     const maxTokensInput = page.getByLabel('Max Total Tokens');
-    const saveButton = page.getByRole('button', { name: /Save general settings/i });
+    const saveButton = page.getByRole('button', { name: /Save changes/i });
 
     // Reject value below minimum (1000)
     await maxTokensInput.clear();
@@ -34,16 +36,21 @@ test.describe('LLM Settings', () => {
     void appConfigPage;
     await openSettingsTab(page, 'agent-runtime');
 
-    const saveButton = page.getByRole('button', { name: /Save agent runtime/i });
+    const maxTokensInput = page.getByLabel('Max Total Tokens');
+    await maxTokensInput.fill('75000');
+
+    const saveButton = page.getByRole('button', { name: /Save changes/i });
     await expect(saveButton).toBeEnabled();
 
     const saveResponse = appConfigPage.waitForSettingsResponse();
     await saveButton.click();
     await expect(saveResponse).toBeOK();
-    await page.waitForLoadState('domcontentloaded');
 
+    // A save keeps the section open and does not reload the page.
     await expect(page.locator('[data-testid="data-testid ac-settings-tab-panel-agent-runtime"]')).toBeVisible();
-    await expect(page.getByRole('group', { name: /agent runtime/i })).toBeVisible();
+    await expect(page.getByRole('region', { name: /approval and execution/i })).toBeVisible();
+    await expect(page).toHaveURL(/#agent-runtime$/);
+    await expect(saveButton).toBeDisabled();
   });
 });
 
@@ -118,7 +125,7 @@ test.describe('Prompt Templates', () => {
     void appConfigPage;
     await openSettingsTab(page, 'prompts');
 
-    await expect(page.getByText('Prompt Templates', { exact: true })).toBeVisible();
+    await expect(page.locator('[data-testid="data-testid ac-settings-tab-panel-prompts"]')).toBeVisible();
 
     await expect(page.locator('[data-testid="ac-prompt-system-edit-button"]')).toBeVisible();
     // Domain workflows moved to skills; the investigation/performance
