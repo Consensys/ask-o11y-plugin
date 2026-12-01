@@ -226,7 +226,8 @@ describe('Components/AppConfig', () => {
 
     openSettingsTab('Service graph');
 
-    expect(screen.getByRole('group', { name: /service graph/i })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /scan and limits/i })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /knowledge graph retention/i })).toBeInTheDocument();
     expect(screen.getByTestId(testIds.appConfig.serviceGraphMaxNodes)).toBeInTheDocument();
     expect(screen.getByTestId(testIds.appConfig.serviceGraphMaxEdges)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId(testIds.appConfig.serviceGraphSummary)).toBeInTheDocument());

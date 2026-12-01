@@ -15,22 +15,33 @@ type MCPServerType = NonNullable<MCPServerConfig['type']>;
 
 const STATUS_LABELS: Record<ServerStatusKind, string> = {
   healthy: 'Healthy',
+  degraded: 'Degraded',
   unhealthy: 'Unhealthy',
-  unknown: 'Status unknown',
+  disconnected: 'Disconnected',
+  connecting: 'Connecting',
 };
 
 const STATUS_BADGE_CLASSES: Record<ServerStatusKind, string> = {
-  healthy: 'text-success',
-  unhealthy: 'text-error',
-  unknown: 'text-secondary',
+  healthy: 'bg-success text-success-text',
+  degraded: 'bg-warning text-warning-text',
+  unhealthy: 'bg-error text-error-text',
+  disconnected: 'bg-error text-error-text',
+  connecting: 'bg-info text-info-text',
 };
 
 function StatusBadge({ status }: { status?: ServerStatusKind }): React.ReactElement {
-  const kind: ServerStatusKind = status ?? 'unknown';
-  return <span className={`text-xs ${STATUS_BADGE_CLASSES[kind]}`}>{STATUS_LABELS[kind]}</span>;
+  if (!status) {
+    return <span className="text-xs text-secondary">Status unknown</span>;
+  }
+
+  return (
+    <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${STATUS_BADGE_CLASSES[status]}`}>
+      {STATUS_LABELS[status]}
+    </span>
+  );
 }
 
-type MCPServerErrors = Record<string, { name?: string; url?: string; timeoutSeconds?: string }>;
+export type MCPServerErrors = Record<string, { name?: string; url?: string; timeoutSeconds?: string }>;
 
 export interface MCPServersSectionProps {
   servers: MCPServerConfig[];
@@ -50,6 +61,7 @@ export interface MCPServersSectionProps {
   onUpdateHeader: (serverId: string, oldKey: string, newKey: string, value: string) => void;
   onRemoveHeader: (serverId: string, key: string) => void;
   onOpenTools: (serverId: string) => void;
+  onResetSecureKey: (secureKey: string) => void;
   save: SectionSaveState;
 }
 
@@ -73,6 +85,7 @@ export function MCPServersSection(props: MCPServersSectionProps): React.ReactEle
     onUpdateHeader,
     onRemoveHeader,
     onOpenTools,
+    onResetSecureKey,
   } = props;
 
   return (
@@ -350,7 +363,7 @@ export function MCPServersSection(props: MCPServersSectionProps): React.ReactEle
                                   variant="secondary"
                                   size="sm"
                                   icon="edit"
-                                  onClick={() => setResetSecureKeys((prev) => new Set(prev).add(secureKey))}
+                                  onClick={() => onResetSecureKey(secureKey)}
                                   aria-label="Reset header value"
                                 />
                               </>

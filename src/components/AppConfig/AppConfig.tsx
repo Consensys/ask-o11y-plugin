@@ -4,16 +4,8 @@ import { AppPluginMeta, PluginConfigPageProps, PluginMeta } from '@grafana/data'
 import { config, getBackendSrv, locationService } from '@grafana/runtime';
 import {
   Alert,
-  Badge,
-  Button,
-  Combobox,
-  type ComboboxOption,
-  Field,
   FieldSet,
-  Icon,
-  Input,
   Spinner,
-  Switch,
   Tab,
   TabsBar,
 } from '@grafana/ui';
@@ -24,20 +16,26 @@ import { PromptEditor } from './PromptEditor';
 import { SkillsTab } from './SkillsTab';
 import { WorkflowsTab } from './Workflows';
 import { ManageToolsModal } from './ManageToolsModal';
-import { ExternalMCPs } from './ExternalMCPs';
 import { mcpServerStatusService, type MCPServerStatus, type MCPTool } from '../../services/mcpServerStatus';
 import type { AppPluginSettings, MCPServerConfig, SkillEntry } from '../../types/plugin';
 import { AgentTopologyResponse, getAgentTopology } from '../../services/agentTopologyClient';
-import { ServiceGraphScene } from '../ServiceGraph/ServiceGraphScene';
 import { getPluginStorageKey } from '../../utils/storageKeys';
 import { resolveSettingsTab, SETTINGS_TABS, type SettingsTab } from '../Settings/settingsTabs';
 import { DisplaySection } from './sections/DisplaySection';
 import { RuntimeSection } from './sections/RuntimeSection';
 import { MCPServersSection } from './sections/MCPServersSection';
+import { ServiceGraphSection } from './sections/ServiceGraphSection';
 import { normalizeHeaderKey } from './sections/headerKeys';
 import {
   BUILTIN_MCP_SERVER_ID,
   MCP_SERVER_TIMEOUT_SECONDS_LIMIT,
+  DEFAULT_GRAPHITI_EPISODE_TTL_DAYS,
+  DEFAULT_SERVICE_GRAPH_MAX_EDGES,
+  DEFAULT_SERVICE_GRAPH_MAX_NODES,
+  DEFAULT_SESSION_TTL_DAYS,
+  SERVICE_GRAPH_MAX_EDGES_LIMIT,
+  SERVICE_GRAPH_MAX_NODES_LIMIT,
+  TTL_DAYS_LIMIT,
   DEFAULT_MAX_TOTAL_TOKENS,
   DEFAULT_TOOL_SEARCH_BUDGET_TOKENS,
   DEFAULT_TOOL_SEARCH_MODE,
@@ -50,7 +48,6 @@ import { setPluginSettings } from '../../services/pluginSettings';
 import { fetchPluginSettings } from '../../services/pluginSettingsClient';
 
 type ServerStatusKind = MCPServerStatus['status'];
-type MCPServerType = NonNullable<MCPServerConfig['type']>;
 
 function getCollisionId(key: string): string | null {
   if (key.includes('__collision_')) {
@@ -68,29 +65,16 @@ type ValidationErrors = {
   mcpServers: { [id: string]: { name?: string; url?: string; timeoutSeconds?: string } };
 };
 
+interface PromptDefaults {
+  defaultSystemPrompt: string;
+}
+
 export interface AppConfigProps extends PluginConfigPageProps<AppPluginMeta<AppPluginSettings>> {}
 
 const PROMPT_DEFAULTS_URL = '/api/plugins/consensys-asko11y-app/resources/api/prompt-defaults';
-const DEFAULT_SERVICE_GRAPH_MAX_NODES = 100;
-const DEFAULT_SERVICE_GRAPH_MAX_EDGES = 200;
-const SERVICE_GRAPH_MAX_NODES_LIMIT = 500;
-const SERVICE_GRAPH_MAX_EDGES_LIMIT = 1000;
-const DEFAULT_SESSION_TTL_DAYS = 90;
-const DEFAULT_GRAPHITI_EPISODE_TTL_DAYS = 30;
-const TTL_DAYS_LIMIT = 3650;
 const DEFAULT_TOPOLOGY_QUERY = 'service topology dependencies incidents upstream downstream';
 const SETTINGS_TAB_STORAGE_KEY = getPluginStorageKey('settings.activeTab');
 
-const GRAPHITI_SCAN_INTERVAL_OPTIONS: Array<ComboboxOption<string>> = [
-  { label: 'Off', value: 'off' },
-  { label: 'Every 5 minutes', value: '5m' },
-  { label: 'Every 15 minutes', value: '15m' },
-  { label: 'Every 30 minutes', value: '30m' },
-  { label: 'Every hour', value: '1h' },
-  { label: 'Every 3 hours', value: '3h' },
-  { label: 'Every 12 hours', value: '12h' },
-  { label: 'Every 24 hours', value: '24h' },
-];
 
 type DirtyTabMap = Record<SettingsTab, boolean>;
 
@@ -1154,8 +1138,6 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     void saveSection('mcp', { enabled, pinned, ...payload });
   }
 
-  const topologyServiceCount = topology?.nodes.filter((node) => node.type === 'service').length ?? 0;
-  const topologyHasTypedNodes = topology ? topologyServiceCount !== topology.nodes.length : false;
 
   return (
     <div>
@@ -1228,6 +1210,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
             onUpdateHeader={updateHeader}
             onRemoveHeader={removeHeader}
             onOpenTools={openManageTools}
+            onResetSecureKey={(secureKey) => setResetSecureKeys((prev) => new Set(prev).add(secureKey))}
             save={{ ...saveStateFor('mcp'), onSave: onSubmitMCPServers }}
           />
         )}
@@ -1286,208 +1269,29 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
         )}
 
         {activeTab === 'service-graph' && (
-          <FieldSet label="Service Graph">
-            <p className="text-sm text-secondary mb-3">
-              Graphiti-backed service topology is used as RCA context. The graph below is trimmed by backend-enforced
-              limits before rendering in Grafana.
-            </p>
-
-            <Field
-              label="Auto-scan interval"
-              description="How often the Scout agent discovers services via MCP tools and updates the knowledge graph. Each scan covers the corresponding time window."
-            >
-              <Combobox<string>
-                width={20}
-                value={state.graphitiScanInterval}
-                onChange={(option) => setState({ ...state, graphitiScanInterval: option.value })}
-                options={GRAPHITI_SCAN_INTERVAL_OPTIONS}
-              />
-            </Field>
-
-            <Field label="Graphiti connection status">
-              {state.graphitiConnected === null ? (
-                <span className="text-secondary text-sm">
-                  <Icon name="fa fa-spinner" /> Checking…
-                </span>
-              ) : state.graphitiConnected ? (
-                <span className="text-success text-sm">
-                  <Icon name="check-circle" /> Connected
-                </span>
-              ) : (
-                <span className="text-error text-sm">
-                  <Icon name="exclamation-triangle" /> Unreachable — ensure the graphiti MCP server is provisioned and
-                  running
-                </span>
-              )}
-            </Field>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <Field
-                label="Max graph nodes"
-                description={`Backend-enforced node limit. Default ${DEFAULT_SERVICE_GRAPH_MAX_NODES}, maximum ${SERVICE_GRAPH_MAX_NODES_LIMIT}.`}
-                invalid={state.serviceGraphMaxNodes < 1 || state.serviceGraphMaxNodes > SERVICE_GRAPH_MAX_NODES_LIMIT}
-                error={`Enter a value from 1 to ${SERVICE_GRAPH_MAX_NODES_LIMIT}`}
-              >
-                <Input
-                  width={20}
-                  name="serviceGraphMaxNodes"
-                  type="number"
-                  min={1}
-                  max={SERVICE_GRAPH_MAX_NODES_LIMIT}
-                  value={state.serviceGraphMaxNodes}
-                  onChange={onChange}
-                  invalid={state.serviceGraphMaxNodes < 1 || state.serviceGraphMaxNodes > SERVICE_GRAPH_MAX_NODES_LIMIT}
-                  data-testid={testIds.appConfig.serviceGraphMaxNodes}
-                />
-              </Field>
-
-              <Field
-                label="Max graph edges"
-                description={`Backend-enforced edge limit. Default ${DEFAULT_SERVICE_GRAPH_MAX_EDGES}, maximum ${SERVICE_GRAPH_MAX_EDGES_LIMIT}.`}
-                invalid={state.serviceGraphMaxEdges < 1 || state.serviceGraphMaxEdges > SERVICE_GRAPH_MAX_EDGES_LIMIT}
-                error={`Enter a value from 1 to ${SERVICE_GRAPH_MAX_EDGES_LIMIT}`}
-              >
-                <Input
-                  width={20}
-                  name="serviceGraphMaxEdges"
-                  type="number"
-                  min={1}
-                  max={SERVICE_GRAPH_MAX_EDGES_LIMIT}
-                  value={state.serviceGraphMaxEdges}
-                  onChange={onChange}
-                  invalid={state.serviceGraphMaxEdges < 1 || state.serviceGraphMaxEdges > SERVICE_GRAPH_MAX_EDGES_LIMIT}
-                  data-testid={testIds.appConfig.serviceGraphMaxEdges}
-                />
-              </Field>
-            </div>
-
-            <Field
-              label="Auto-save sessions to knowledge graph"
-              description="Off by default. When enabled, every completed session's messages feed into Graphiti automatically instead of requiring the manual 'Feed to Knowledge Graph' action."
-              className="mt-2"
-            >
-              <Switch
-                value={state.graphitiAutoSaveSessionsEnabled}
-                onChange={(e) => setState({ ...state, graphitiAutoSaveSessionsEnabled: e.currentTarget.checked })}
-                data-testid={testIds.appConfig.graphitiAutoSaveToggle}
-              />
-            </Field>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-2">
-              <Field
-                label="Session retention (days)"
-                description={`How long chat sessions are kept before being deleted. Default ${DEFAULT_SESSION_TTL_DAYS}.`}
-                invalid={state.sessionTTLDays < 1 || state.sessionTTLDays > TTL_DAYS_LIMIT}
-                error={`Enter a value from 1 to ${TTL_DAYS_LIMIT}`}
-              >
-                <Input
-                  width={20}
-                  name="sessionTTLDays"
-                  type="number"
-                  min={1}
-                  max={TTL_DAYS_LIMIT}
-                  value={state.sessionTTLDays}
-                  onChange={onChange}
-                  invalid={state.sessionTTLDays < 1 || state.sessionTTLDays > TTL_DAYS_LIMIT}
-                  data-testid={testIds.appConfig.sessionTTLDays}
-                />
-              </Field>
-
-              <Field
-                label="Knowledge graph retention (days)"
-                description={`How long Graphiti episodes are kept before being pruned. Default ${DEFAULT_GRAPHITI_EPISODE_TTL_DAYS}.`}
-                invalid={state.graphitiEpisodeTTLDays < 1 || state.graphitiEpisodeTTLDays > TTL_DAYS_LIMIT}
-                error={`Enter a value from 1 to ${TTL_DAYS_LIMIT}`}
-              >
-                <Input
-                  width={20}
-                  name="graphitiEpisodeTTLDays"
-                  type="number"
-                  min={1}
-                  max={TTL_DAYS_LIMIT}
-                  value={state.graphitiEpisodeTTLDays}
-                  onChange={onChange}
-                  invalid={state.graphitiEpisodeTTLDays < 1 || state.graphitiEpisodeTTLDays > TTL_DAYS_LIMIT}
-                  data-testid={testIds.appConfig.graphitiEpisodeTTLDays}
-                />
-              </Field>
-            </div>
-
-            <div className="mt-3 flex gap-2">
-              <Button
-                onClick={onSubmitGraphitiSettings}
-                variant="primary"
-                disabled={isServiceGraphSettingsDisabled}
-                data-testid={testIds.appConfig.saveServiceGraphSettingsButton}
-              >
-                Save Service Graph settings
-              </Button>
-
-              <Button
-                onClick={loadTopology}
-                variant="secondary"
-                disabled={topologyLoading || isServiceGraphSettingsDisabled}
-                icon="sync"
-                data-testid={testIds.appConfig.refreshServiceGraphButton}
-              >
-                Refresh graph
-              </Button>
-
-              <Button
-                onClick={onBuildKnowledgeGraph}
-                variant="secondary"
-                disabled={state.graphitiDiscovering || !state.graphitiConnected}
-                icon={state.graphitiDiscovering ? 'fa fa-spinner' : 'database'}
-              >
-                {state.graphitiDiscovering
-                  ? `Building… (${state.graphitiToolCount} tool calls)`
-                  : 'Build Knowledge Graph'}
-              </Button>
-            </div>
-            {state.graphitiError && <div className="mt-2 text-error text-sm">{state.graphitiError}</div>}
-            {!state.graphitiDiscovering && !state.graphitiError && state.graphitiToolCount > 0 && (
-              <div className="mt-2 text-success text-sm">
-                <Icon name="check" /> Build complete — {state.graphitiToolCount} tool calls processed
-              </div>
-            )}
-
-            <div className="mt-4">
-              {topology && (
-                <div
-                  className="mb-3 flex flex-wrap items-center gap-2"
-                  data-testid={testIds.appConfig.serviceGraphSummary}
-                >
-                  <Badge text={topology.source} color="blue" />
-                  <span className="text-sm text-secondary">{topologyServiceCount} services</span>
-                  {topologyHasTypedNodes && (
-                    <span className="text-sm text-secondary">{topology.nodes.length} nodes</span>
-                  )}
-                  <span className="text-sm text-secondary">{topology.edges.length} links</span>
-                </div>
-              )}
-
-              {topologyError && (
-                <Alert title="Could not load service graph" severity="error" className="mb-3">
-                  {topologyError}
-                </Alert>
-              )}
-
-              {topology?.warnings?.map((warning) => (
-                <Alert key={warning} title="Topology warning" severity="warning" className="mb-3">
-                  {warning}
-                </Alert>
-              ))}
-
-              {topologyLoading && (
-                <div className="flex items-center justify-center gap-2 p-6 border border-weak rounded">
-                  <Spinner />
-                  <span className="text-sm text-secondary">Loading topology from Graphiti memory...</span>
-                </div>
-              )}
-
-              {!topologyLoading && topology && <ServiceGraphScene topology={topology} height={460} />}
-            </div>
-          </FieldSet>
+          <ServiceGraphSection
+            values={{
+              graphitiScanInterval: state.graphitiScanInterval,
+              graphitiConnected: state.graphitiConnected,
+              graphitiDiscovering: state.graphitiDiscovering,
+              graphitiToolCount: state.graphitiToolCount,
+              graphitiError: state.graphitiError,
+              serviceGraphMaxNodes: state.serviceGraphMaxNodes,
+              serviceGraphMaxEdges: state.serviceGraphMaxEdges,
+              graphitiAutoSaveSessionsEnabled: state.graphitiAutoSaveSessionsEnabled,
+              sessionTTLDays: state.sessionTTLDays,
+              graphitiEpisodeTTLDays: state.graphitiEpisodeTTLDays,
+            }}
+            topology={topology}
+            topologyLoading={topologyLoading}
+            topologyError={topologyError}
+            disabled={isServiceGraphSettingsDisabled}
+            onInputChange={onChange}
+            onPatch={applyPatch}
+            onRefresh={loadTopology}
+            onBuild={onBuildKnowledgeGraph}
+            save={{ ...saveStateFor('service-graph'), onSave: onSubmitGraphitiSettings }}
+          />
         )}
       </div>
 

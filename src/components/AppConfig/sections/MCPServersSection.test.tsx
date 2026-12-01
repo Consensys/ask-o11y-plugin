@@ -34,6 +34,7 @@ const props: MCPServersSectionProps = {
   onUpdateHeader: jest.fn(),
   onRemoveHeader: jest.fn(),
   onOpenTools: jest.fn(),
+  onResetSecureKey: jest.fn(),
   save,
 };
 
