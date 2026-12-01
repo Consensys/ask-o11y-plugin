@@ -144,6 +144,7 @@ test.describe('Skills in chat', () => {
 
     // ...and the raw tool log shows the friendly skill name.
     await page.getByRole('button', { name: 'Show raw' }).click();
+    await page.getByRole('button', { name: /Tool Execution/ }).click();
     await expect(page.locator('[data-testid="chat-load-skill-writing-promql-and-logql"]')).toBeVisible();
     await expect(page.locator('[data-testid="chat-load-skill-writing-promql-and-logql"]')).toContainText(
       'Skill: writing-promql-and-logql'

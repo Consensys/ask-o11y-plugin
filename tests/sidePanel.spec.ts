@@ -50,6 +50,7 @@ test.describe('Side Panel', () => {
 
   test('should expand the chat to full width when the workspace pane closes', async ({ page }) => {
     test.setTimeout(90000);
+    let chatWidthBeforeCollapse = 0;
     await test.step('Send message so the workspace has content', async () => {
       const chatInput = page.getByLabel('Chat input');
       const sendButton = page.getByLabel('Send message (Enter)');
@@ -76,8 +77,10 @@ test.describe('Side Panel', () => {
         const chat = document.querySelector('[data-testid="workspace-chat"]');
         return chat ? chat.getBoundingClientRect().width : 0;
       });
-      const viewportWidth = await page.evaluate(() => window.innerWidth);
-      expect(chatWidthWithPane).toBeLessThan(viewportWidth);
+      // The rail stays docked, so the chat owns the rest of the workspace, not
+      // the whole viewport.
+      expect(chatWidthWithPane).toBeGreaterThan(0);
+      chatWidthBeforeCollapse = chatWidthWithPane;
     });
 
     await test.step('Collapse the pane and verify the chat expands', async () => {
@@ -91,8 +94,7 @@ test.describe('Side Panel', () => {
         const chat = document.querySelector('[data-testid="workspace-chat"]');
         return chat ? chat.getBoundingClientRect().width : 0;
       });
-      const viewportWidth = await page.evaluate(() => window.innerWidth);
-      expect(chatWidth).toBeGreaterThan(viewportWidth * 0.9);
+      expect(chatWidth).toBeGreaterThan(chatWidthBeforeCollapse);
     });
   });
 
