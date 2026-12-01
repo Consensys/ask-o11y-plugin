@@ -32,6 +32,8 @@ import { AgentTopologyResponse, getAgentTopology } from '../../services/agentTop
 import { ServiceGraphScene } from '../ServiceGraph/ServiceGraphScene';
 import { getPluginStorageKey } from '../../utils/storageKeys';
 import { isSettingsTab, SETTINGS_GROUPS, SETTINGS_TABS, type SettingsTab } from '../Settings/settingsTabs';
+import { setPluginSettings } from '../../services/pluginSettings';
+import { fetchPluginSettings } from '../../services/pluginSettingsClient';
 
 type ServerStatusKind = MCPServerStatus['status'];
 type MCPServerType = NonNullable<MCPServerConfig['type']>;
@@ -396,8 +398,9 @@ function rememberSettingsTab(tab: SettingsTab) {
 
 const AppConfig = ({ plugin }: AppConfigProps) => {
   const { enabled, pinned, jsonData } = plugin.meta;
-  const secureJsonFields: Record<string, boolean> =
-    (plugin.meta as unknown as { secureJsonFields?: Record<string, boolean> }).secureJsonFields || {};
+  const [secureJsonFields, setSecureJsonFields] = useState<Record<string, boolean>>(
+    () => (plugin.meta as unknown as { secureJsonFields?: Record<string, boolean> }).secureJsonFields || {}
+  );
   const [promptDefaults, setPromptDefaults] = useState<PromptDefaults | null>(null);
   const [activeTab, setActiveTab] = useState<SettingsTab>(getInitialSettingsTab);
   // Skill to auto-open in the Skills editor after switching tabs from the
@@ -450,7 +453,6 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
   });
   const [resetSecureKeys, setResetSecureKeys] = useState<Set<string>>(new Set());
   const [deletedSecureKeys, setDeletedSecureKeys] = useState<Set<string>>(new Set());
-  const suppressBeforeUnloadRef = useRef(false);
 
   // Manage Tools modal state
   const [modalServerId, setModalServerId] = useState<string | null>(null);
@@ -624,9 +626,6 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     }
 
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (suppressBeforeUnloadRef.current) {
-        return;
-      }
       event.preventDefault();
     };
 
@@ -639,17 +638,34 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     setActiveTab(tab);
   }
 
-  const saveAndReload = useCallback(
-    (data: PluginUpdatePayload) => {
-      suppressBeforeUnloadRef.current = true;
-      void updatePluginAndReload(plugin.meta.id, data).then((didReload) => {
-        if (!didReload) {
-          suppressBeforeUnloadRef.current = false;
-        }
-      });
-    },
-    [plugin.meta.id]
-  );
+  // Writes the payload, then re-reads the settings so server-derived state
+  // (secure header flags, skill overrides) stays in step without a reload.
+  async function saveSection(data: PluginUpdatePayload): Promise<void> {
+    try {
+      await updatePlugin(plugin.meta.id, data);
+    } catch {
+      // The section keeps its values and its dirty marker; Task 6 surfaces the
+      // error in the section's save bar.
+      return;
+    }
+
+    const jsonData = data.jsonData ?? savedJsonData;
+    setPluginSettings(jsonData);
+    setSavedJsonData(jsonData);
+
+    try {
+      const fresh = await fetchPluginSettings(plugin.meta.id);
+      if (fresh.jsonData) {
+        setPluginSettings(fresh.jsonData);
+        setSavedJsonData(fresh.jsonData);
+      }
+      if (fresh.secureJsonFields) {
+        setSecureJsonFields(fresh.secureJsonFields);
+      }
+    } catch {
+      // The write succeeded. The next mount re-reads.
+    }
+  }
 
   function onChange(event: ChangeEvent<HTMLInputElement>) {
     const { name, value, type } = event.target;
@@ -1027,7 +1043,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       return;
     }
 
-    saveAndReload({
+    void saveSection({
       enabled,
       pinned,
       jsonData: {
@@ -1077,7 +1093,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       return;
     }
     setValidationErrors((prev) => ({ ...prev, prompt: undefined }));
-    saveAndReload({
+    void saveSection({
       enabled,
       pinned,
       jsonData: {
@@ -1088,7 +1104,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
   }
 
   function saveSkillEntries(entries: Record<string, SkillEntry>) {
-    saveAndReload({
+    void saveSection({
       enabled,
       pinned,
       jsonData: {
@@ -1113,7 +1129,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       return;
     }
 
-    saveAndReload({
+    void saveSection({
       enabled,
       pinned,
       jsonData: {
@@ -1130,7 +1146,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       return;
     }
 
-    saveAndReload({
+    void saveSection({
       enabled,
       pinned,
       jsonData: {
@@ -1177,7 +1193,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       deletedSecureKeys,
     });
 
-    saveAndReload({ enabled, pinned, ...payload });
+    void saveSection({ enabled, pinned, ...payload });
   }
 
   const topologyServiceCount = topology?.nodes.filter((node) => node.type === 'service').length ?? 0;
@@ -2055,17 +2071,6 @@ export default AppConfig;
 interface PluginUpdatePayload extends Partial<PluginMeta<AppPluginSettings>> {
   secureJsonData?: Record<string, string>;
 }
-
-const updatePluginAndReload = async (pluginId: string, data: PluginUpdatePayload): Promise<boolean> => {
-  try {
-    await updatePlugin(pluginId, data);
-    window.location.reload();
-    return true;
-  } catch {
-    // Plugin update failed; reload did not occur so the user remains on the config page
-    return false;
-  }
-};
 
 const updatePlugin = async (pluginId: string, data: PluginUpdatePayload) => {
   const response = await getBackendSrv().fetch({

@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { PluginType } from '@grafana/data';
 import AppConfig, { AppConfigProps } from './AppConfig';
 import { testIds } from 'components/testIds';
@@ -77,8 +77,13 @@ describe('Components/AppConfig', () => {
     mockStoredJsonData = {};
     mockFetch.mockImplementation((options: FetchOptions) => {
       if (options.url?.endsWith('/settings')) {
-        // POST is the settings update; GET is the pre-save fresh read.
-        return of({ data: options.method === 'POST' ? {} : { jsonData: mockStoredJsonData } });
+        // POST is the settings update; GET is the fresh read after the write,
+        // so it must return what the POST just stored.
+        if (options.method === 'POST') {
+          mockStoredJsonData = (options.data as { jsonData?: Record<string, unknown> })?.jsonData ?? {};
+          return of({ data: {} });
+        }
+        return of({ data: { jsonData: mockStoredJsonData } });
       }
       return of({
         data: {
@@ -649,5 +654,78 @@ describe('Components/AppConfig', () => {
     const jsonData = (post?.data as { jsonData: AppPluginSettings }).jsonData;
     expect(jsonData.graphitiAutoSaveSessionsEnabled).toBe(true);
     expect((jsonData as unknown as Record<string, unknown>).graphitiAutoSaveSessionsDisabled).toBeUndefined();
+  });
+
+  test('saves without reloading the window', async () => {
+    const reload = jest.fn();
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { hash: '', search: '', pathname: '/plugins/sample-app', reload },
+    });
+    try {
+      render(<AppConfig {...props} />);
+
+      fireEvent.change(screen.getByTestId(testIds.appConfig.maxTotalTokens), { target: { value: '75000' } });
+      expect(screen.getByText('General *')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /save general settings/i }));
+
+      await waitFor(() => expect(screen.queryByText('General *')).not.toBeInTheDocument());
+      expect(reload).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+    }
+  });
+
+  test('keeps unsaved edits in another section after a save', async () => {
+    render(<AppConfig {...props} />);
+
+    fireEvent.change(screen.getByTestId(testIds.appConfig.maxTotalTokens), { target: { value: '75000' } });
+
+    openSettingsTab('MCP');
+    fireEvent.click(screen.getByTestId(testIds.appConfig.addMcpServerButton));
+    expect(screen.getByText('MCP *')).toBeInTheDocument();
+
+    openSettingsTab('General');
+    fireEvent.click(screen.getByRole('button', { name: /save general settings/i }));
+
+    await waitFor(() => expect(screen.queryByText('General *')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: /^Tools \*/ })).toBeInTheDocument();
+  });
+
+  test('keeps the values and the dirty marker when the write fails', async () => {
+    mockFetch.mockImplementation((options: FetchOptions) => {
+      if (options.url?.endsWith('/settings') && options.method === 'POST') {
+        return throwError(() => new Error('Forbidden'));
+      }
+      return of({ data: { defaultSystemPrompt: 'mock system prompt' } });
+    });
+
+    render(<AppConfig {...props} />);
+
+    fireEvent.change(screen.getByTestId(testIds.appConfig.maxTotalTokens), { target: { value: '75000' } });
+    fireEvent.click(screen.getByRole('button', { name: /save general settings/i }));
+
+    await waitFor(() =>
+      expect(mockFetch.mock.calls.some(([options]: [FetchOptions]) => options.method === 'POST')).toBe(true)
+    );
+    expect(screen.getByTestId(testIds.appConfig.maxTotalTokens)).toHaveValue(75000);
+    expect(screen.getByText('General *')).toBeInTheDocument();
+  });
+
+  test('re-reads the settings after a successful save', async () => {
+    render(<AppConfig {...props} />);
+
+    fireEvent.change(screen.getByTestId(testIds.appConfig.maxTotalTokens), { target: { value: '75000' } });
+    fireEvent.click(screen.getByRole('button', { name: /save general settings/i }));
+
+    await waitFor(() =>
+      expect(
+        mockFetch.mock.calls.some(
+          ([options]: [FetchOptions]) => options.url?.endsWith('/settings') && options.method === 'GET'
+        )
+      ).toBe(true)
+    );
   });
 });
