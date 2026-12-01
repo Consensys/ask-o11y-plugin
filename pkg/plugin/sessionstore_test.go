@@ -354,3 +354,40 @@ func TestSessionStore_DeleteClearsCurrentSession(t *testing.T) {
 		t.Fatalf("expected empty current session after deleting it, got %q", id)
 	}
 }
+
+func TestSessionStore_PinAndArchive(t *testing.T) {
+	store := newTestSessionStore()
+
+	session, _ := store.CreateSession(1, 1, "pinned later", []SessionMessage{{Role: "user", Content: "hello"}})
+
+	pinned := true
+	if err := store.UpdateSession(session.ID, 1, 1, SessionUpdate{Pinned: &pinned}); err != nil {
+		t.Fatalf("pin failed: %v", err)
+	}
+	got, _ := store.GetSession(session.ID, 1, 1)
+	if !got.Pinned {
+		t.Fatal("pinned flag was not persisted")
+	}
+	if got.Archived {
+		t.Fatal("archive flag changed when only pin was set")
+	}
+
+	archived := true
+	if err := store.UpdateSession(session.ID, 1, 1, SessionUpdate{Archived: &archived}); err != nil {
+		t.Fatalf("archive failed: %v", err)
+	}
+	listed, _ := store.ListSessions(1, 1)
+	if len(listed) != 1 || !listed[0].Archived || !listed[0].Pinned {
+		t.Fatalf("listed metadata = %+v, want pinned and archived", listed)
+	}
+
+	unpinned := false
+	_ = store.UpdateSession(session.ID, 1, 1, SessionUpdate{Pinned: &unpinned})
+	got, _ = store.GetSession(session.ID, 1, 1)
+	if got.Pinned {
+		t.Fatal("unpin failed")
+	}
+	if !got.Archived {
+		t.Fatal("a nil Archived must leave the archive flag unchanged")
+	}
+}

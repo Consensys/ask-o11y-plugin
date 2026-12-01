@@ -28,6 +28,9 @@ type ChatSession struct {
 	MessageCount int              `json:"messageCount"`
 	ActiveRunID  string           `json:"activeRunId,omitempty"`
 	Model        string           `json:"model,omitempty"`
+	// Pinned and Archived are user-local organisation flags for the session rail.
+	Pinned   bool `json:"pinned,omitempty"`
+	Archived bool `json:"archived,omitempty"`
 	// ConversationType marks sessions created by the workflow runner as
 	// "workflow"; Workflow names the workflow that created them.
 	ConversationType string `json:"conversationType,omitempty"`
@@ -66,12 +69,16 @@ type SessionMetadata struct {
 	MessageCount int       `json:"messageCount"`
 	ActiveRunID  string    `json:"activeRunId,omitempty"`
 	Model        string    `json:"model,omitempty"`
+	Pinned       bool      `json:"pinned,omitempty"`
+	Archived     bool      `json:"archived,omitempty"`
 }
 
 type SessionUpdate struct {
 	Messages []SessionMessage `json:"messages,omitempty"`
 	Title    *string          `json:"title,omitempty"`
 	Summary  *string          `json:"summary,omitempty"`
+	Pinned   *bool            `json:"pinned,omitempty"`
+	Archived *bool            `json:"archived,omitempty"`
 	Model    *string          `json:"model,omitempty"`
 	// ConversationType and Workflow tag sessions created by the workflow
 	// runner (see workflow_session.go); interactive sessions never set them.
@@ -211,6 +218,8 @@ func (s *SessionStore) ListSessions(userID, orgID int64) ([]SessionMetadata, err
 			MessageCount: sess.MessageCount,
 			ActiveRunID:  sess.ActiveRunID,
 			Model:        sess.Model,
+			Pinned:       sess.Pinned,
+			Archived:     sess.Archived,
 		})
 	}
 
@@ -245,6 +254,12 @@ func (s *SessionStore) UpdateSession(sessionID string, userID, orgID int64, upda
 	}
 	if update.Model != nil {
 		session.Model = *update.Model
+	}
+	if update.Pinned != nil {
+		session.Pinned = *update.Pinned
+	}
+	if update.Archived != nil {
+		session.Archived = *update.Archived
 	}
 	if update.ConversationType != nil {
 		session.ConversationType = *update.ConversationType
