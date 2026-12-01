@@ -58,23 +58,12 @@ export type AppPluginSettings = {
   riskOverrides?: Record<string, ToolRiskOverride>;
 
   defaultSystemPrompt?: string;
-  investigationPrompt?: string;
-  performancePrompt?: string;
 
   /** Admin-managed skills from the AppConfig Skills tab. */
   skills?: SkillsSettings;
 
   maxTotalTokens?: number;
   recentMessageCount?: number;
-
-  /** Context-window management knobs (see agent.ContextLimits in pkg/agent). */
-  keepRecentToolResults?: number;
-  maxToolResponseTokens?: number;
-  aggressiveToolResponseTokens?: number;
-  maxHighVolumeToolResponseTokens?: number;
-  aggressiveHighVolumeToolResponseTokens?: number;
-  /** Disabled-flag so the unset default keeps LLM eviction summaries on. */
-  toolCallSummarizationDisabled?: boolean;
 
   kioskModeEnabled?: boolean;
   chatPanelPosition?: 'left' | 'right';

@@ -31,9 +31,9 @@ import type { AppPluginSettings, MCPServerConfig, SkillEntry } from '../../types
 import { AgentTopologyResponse, getAgentTopology } from '../../services/agentTopologyClient';
 import { ServiceGraphScene } from '../ServiceGraph/ServiceGraphScene';
 import { getPluginStorageKey } from '../../utils/storageKeys';
+import { isSettingsTab, SETTINGS_GROUPS, SETTINGS_TABS, type SettingsTab } from '../Settings/settingsTabs';
 
 type ServerStatusKind = MCPServerStatus['status'];
-type SettingsTab = 'general' | 'agent-runtime' | 'mcp' | 'service-graph' | 'skills' | 'workflows' | 'prompts';
 type MCPServerType = NonNullable<MCPServerConfig['type']>;
 
 const STATUS_LABELS: Record<ServerStatusKind, string> = {
@@ -66,8 +66,6 @@ function StatusBadge({ status }: { status?: ServerStatusKind }) {
 
 interface PromptDefaults {
   defaultSystemPrompt: string;
-  investigationPrompt: string;
-  performancePrompt: string;
 }
 
 function normalizeHeaderKey(key: string): string {
@@ -111,12 +109,6 @@ type State = {
   approvalPolicy: string;
   maxParallelToolCalls: number;
   agentEvalCaptureEnabled: boolean;
-  keepRecentToolResults: number;
-  maxToolResponseTokens: number;
-  aggressiveToolResponseTokens: number;
-  maxHighVolumeToolResponseTokens: number;
-  aggressiveHighVolumeToolResponseTokens: number;
-  toolCallSummarizationDisabled: boolean;
   toolSearchMode: string;
   toolSearchBudgetTokens: number;
   toolSearchAlwaysInclude: string;
@@ -143,11 +135,6 @@ const SERVICE_GRAPH_MAX_EDGES_LIMIT = 1000;
 const DEFAULT_SESSION_TTL_DAYS = 90;
 const DEFAULT_GRAPHITI_EPISODE_TTL_DAYS = 30;
 const TTL_DAYS_LIMIT = 3650;
-const DEFAULT_KEEP_RECENT_TOOL_RESULTS = 8;
-const DEFAULT_MAX_TOOL_RESPONSE_TOKENS = 8000;
-const DEFAULT_AGGRESSIVE_TOOL_RESPONSE_TOKENS = 2000;
-const DEFAULT_MAX_HIGH_VOLUME_TOOL_RESPONSE_TOKENS = 3000;
-const DEFAULT_AGGRESSIVE_HIGH_VOLUME_TOOL_RESPONSE_TOKENS = 800;
 const DEFAULT_TOOL_SEARCH_MODE = 'auto';
 const DEFAULT_TOOL_SEARCH_BUDGET_TOKENS = 6000;
 const TOOL_SEARCH_BUDGET_TOKENS_LIMIT = 100000;
@@ -156,20 +143,8 @@ const TOOL_SEARCH_MODES = [
   { label: 'On', value: 'on', description: 'Always discover tools on demand' },
   { label: 'Off', value: 'off', description: 'Always send every tool definition' },
 ];
-const KEEP_RECENT_TOOL_RESULTS_LIMIT = 100;
-const TOOL_RESPONSE_TOKENS_LIMIT = 100000;
 const DEFAULT_TOPOLOGY_QUERY = 'service topology dependencies incidents upstream downstream';
 const SETTINGS_TAB_STORAGE_KEY = getPluginStorageKey('settings.activeTab');
-
-const SETTINGS_TABS: Array<{ id: SettingsTab; label: string; icon: React.ComponentProps<typeof Tab>['icon'] }> = [
-  { id: 'general', label: 'General', icon: 'sliders-v-alt' },
-  { id: 'agent-runtime', label: 'Agent Runtime', icon: 'ai' },
-  { id: 'mcp', label: 'MCP', icon: 'plug' },
-  { id: 'service-graph', label: 'Service Graph', icon: 'sitemap' },
-  { id: 'skills', label: 'Skills', icon: 'layer-group' },
-  { id: 'workflows', label: 'Workflows', icon: 'rocket' },
-  { id: 'prompts', label: 'Prompts', icon: 'comment-alt-message' },
-];
 
 const MCP_TYPE_OPTIONS: Array<ComboboxOption<MCPServerType>> = [
   { label: 'OpenAPI', value: 'openapi' },
@@ -381,10 +356,6 @@ function getPromptValue(
   return settings[field] || defaults?.[field] || '';
 }
 
-function isSettingsTab(value: string | null): value is SettingsTab {
-  return SETTINGS_TABS.some((tab) => tab.id === value);
-}
-
 function getInitialSettingsTab(): SettingsTab {
   if (typeof window === 'undefined') {
     return 'general';
@@ -470,14 +441,6 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     approvalPolicy: jsonData?.approvalPolicy || 'approval-gated-writes',
     maxParallelToolCalls: jsonData?.maxParallelToolCalls || 4,
     agentEvalCaptureEnabled: jsonData?.agentEvalCaptureEnabled ?? false,
-    keepRecentToolResults: jsonData?.keepRecentToolResults || DEFAULT_KEEP_RECENT_TOOL_RESULTS,
-    maxToolResponseTokens: jsonData?.maxToolResponseTokens || DEFAULT_MAX_TOOL_RESPONSE_TOKENS,
-    aggressiveToolResponseTokens: jsonData?.aggressiveToolResponseTokens || DEFAULT_AGGRESSIVE_TOOL_RESPONSE_TOKENS,
-    maxHighVolumeToolResponseTokens:
-      jsonData?.maxHighVolumeToolResponseTokens || DEFAULT_MAX_HIGH_VOLUME_TOOL_RESPONSE_TOKENS,
-    aggressiveHighVolumeToolResponseTokens:
-      jsonData?.aggressiveHighVolumeToolResponseTokens || DEFAULT_AGGRESSIVE_HIGH_VOLUME_TOOL_RESPONSE_TOKENS,
-    toolCallSummarizationDisabled: jsonData?.toolCallSummarizationDisabled ?? false,
     toolSearchMode: jsonData?.toolSearch?.mode || DEFAULT_TOOL_SEARCH_MODE,
     toolSearchBudgetTokens: jsonData?.toolSearch?.budgetTokens || DEFAULT_TOOL_SEARCH_BUDGET_TOKENS,
     toolSearchAlwaysInclude: (jsonData?.toolSearch?.alwaysInclude ?? []).join(', '),
@@ -549,17 +512,6 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     !state.maxTotalTokens || state.maxTotalTokens < MIN_TOTAL_TOKENS || state.maxTotalTokens > MAX_TOTAL_TOKENS
   );
   const isAgentRuntimeDisabled = state.maxParallelToolCalls < 1 || state.maxParallelToolCalls > 16;
-  const isContextManagementInvalid =
-    state.keepRecentToolResults < 1 ||
-    state.keepRecentToolResults > KEEP_RECENT_TOOL_RESULTS_LIMIT ||
-    state.maxToolResponseTokens < 1 ||
-    state.maxToolResponseTokens > TOOL_RESPONSE_TOKENS_LIMIT ||
-    state.aggressiveToolResponseTokens < 1 ||
-    state.aggressiveToolResponseTokens > TOOL_RESPONSE_TOKENS_LIMIT ||
-    state.maxHighVolumeToolResponseTokens < 1 ||
-    state.maxHighVolumeToolResponseTokens > TOOL_RESPONSE_TOKENS_LIMIT ||
-    state.aggressiveHighVolumeToolResponseTokens < 1 ||
-    state.aggressiveHighVolumeToolResponseTokens > TOOL_RESPONSE_TOKENS_LIMIT;
   const isToolSearchInvalid =
     !['off', 'auto', 'on'].includes(state.toolSearchMode) ||
     (state.toolSearchMode === 'auto' &&
@@ -616,16 +568,6 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
         state.approvalPolicy !== (savedJsonData.approvalPolicy || 'approval-gated-writes') ||
         state.maxParallelToolCalls !== (savedJsonData.maxParallelToolCalls || 4) ||
         state.agentEvalCaptureEnabled !== (savedJsonData.agentEvalCaptureEnabled ?? false) ||
-        state.keepRecentToolResults !== (savedJsonData.keepRecentToolResults || DEFAULT_KEEP_RECENT_TOOL_RESULTS) ||
-        state.maxToolResponseTokens !== (savedJsonData.maxToolResponseTokens || DEFAULT_MAX_TOOL_RESPONSE_TOKENS) ||
-        state.aggressiveToolResponseTokens !==
-          (savedJsonData.aggressiveToolResponseTokens || DEFAULT_AGGRESSIVE_TOOL_RESPONSE_TOKENS) ||
-        state.maxHighVolumeToolResponseTokens !==
-          (savedJsonData.maxHighVolumeToolResponseTokens || DEFAULT_MAX_HIGH_VOLUME_TOOL_RESPONSE_TOKENS) ||
-        state.aggressiveHighVolumeToolResponseTokens !==
-          (savedJsonData.aggressiveHighVolumeToolResponseTokens ||
-            DEFAULT_AGGRESSIVE_HIGH_VOLUME_TOOL_RESPONSE_TOKENS) ||
-        state.toolCallSummarizationDisabled !== (savedJsonData.toolCallSummarizationDisabled ?? false) ||
         state.toolSearchMode !== (savedJsonData.toolSearch?.mode || DEFAULT_TOOL_SEARCH_MODE) ||
         state.toolSearchBudgetTokens !==
           (savedJsonData.toolSearch?.budgetTokens || DEFAULT_TOOL_SEARCH_BUDGET_TOKENS) ||
@@ -1156,19 +1098,6 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     });
   }
 
-  // Pre-skills prompt fields still set in jsonData — they keep applying to
-  // their bundled skills until the admin manages those skills here.
-  const legacyPromptSkills = useMemo(() => {
-    const legacy: string[] = [];
-    if (savedJsonData.investigationPrompt) {
-      legacy.push('investigating-alerts');
-    }
-    if (savedJsonData.performancePrompt) {
-      legacy.push('analyzing-performance');
-    }
-    return legacy;
-  }, [savedJsonData.investigationPrompt, savedJsonData.performancePrompt]);
-
   function onSubmitGeneralSettings() {
     if (isLLMSettingsDisabled || validationErrors.maxTotalTokens) {
       return;
@@ -1197,7 +1126,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
   }
 
   function onSubmitAgentRuntimeSettings() {
-    if (isAgentRuntimeDisabled || isContextManagementInvalid || isToolSearchInvalid) {
+    if (isAgentRuntimeDisabled || isToolSearchInvalid) {
       return;
     }
 
@@ -1209,12 +1138,6 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
         approvalPolicy: state.approvalPolicy,
         maxParallelToolCalls: state.maxParallelToolCalls,
         agentEvalCaptureEnabled: state.agentEvalCaptureEnabled,
-        keepRecentToolResults: state.keepRecentToolResults,
-        maxToolResponseTokens: state.maxToolResponseTokens,
-        aggressiveToolResponseTokens: state.aggressiveToolResponseTokens,
-        maxHighVolumeToolResponseTokens: state.maxHighVolumeToolResponseTokens,
-        aggressiveHighVolumeToolResponseTokens: state.aggressiveHighVolumeToolResponseTokens,
-        toolCallSummarizationDisabled: state.toolCallSummarizationDisabled,
         toolSearch: {
           ...savedJsonData.toolSearch,
           mode: state.toolSearchMode as 'off' | 'auto' | 'on',
@@ -1260,24 +1183,60 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
   const topologyServiceCount = topology?.nodes.filter((node) => node.type === 'service').length ?? 0;
   const topologyHasTypedNodes = topology ? topologyServiceCount !== topology.nodes.length : false;
 
+  // The tab row shows only the open group's tabs, so the group pills and the
+  // tabs are two levels of one navigation instead of two competing ones.
+  const activeGroupTabs = SETTINGS_TABS.filter((tab) =>
+    (SETTINGS_GROUPS.find((group) => group.tabs.includes(activeTab))?.tabs ?? []).includes(tab.id)
+  );
+
   return (
     <div>
-      <TabsBar>
-        {SETTINGS_TABS.map((tab) => (
-          <Tab
-            key={tab.id}
-            label={dirtyTabs[tab.id] ? `${tab.label} *` : tab.label}
-            icon={tab.icon}
-            active={activeTab === tab.id}
-            tooltip={dirtyTabs[tab.id] ? 'Unsaved changes' : undefined}
-            data-testid={testIds.appConfig.settingsTab(tab.id)}
-            onChangeTab={(event) => {
-              event.preventDefault();
-              activateSettingsTab(tab.id);
-            }}
-          />
-        ))}
-      </TabsBar>
+      <div className="flex items-end gap-3">
+        <div role="group" aria-label="Settings groups" className="flex shrink-0 items-center gap-1 pb-2">
+          {SETTINGS_GROUPS.map((group) => {
+            const isActiveGroup = group.tabs.includes(activeTab);
+            const groupIsDirty = group.tabs.some((tab) => dirtyTabs[tab]);
+            return (
+              <button
+                key={group.id}
+                type="button"
+                aria-current={isActiveGroup ? 'true' : undefined}
+                className={`px-2 py-0.5 text-xs rounded border cursor-pointer bg-transparent ${
+                  isActiveGroup ? 'font-medium text-primary border-strong' : 'text-secondary border-weak'
+                }`}
+                onClick={() => {
+                  // A group opens on its first tab; keep the current tab when the
+                  // group already contains it.
+                  if (!isActiveGroup) {
+                    activateSettingsTab(group.tabs[0]);
+                  }
+                }}
+              >
+                {groupIsDirty ? `${group.label} *` : group.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <TabsBar>
+            {activeGroupTabs.map((tab) => (
+              <Tab
+                key={tab.id}
+                label={dirtyTabs[tab.id] ? `${tab.label} *` : tab.label}
+                icon={tab.icon}
+                active={activeTab === tab.id}
+                tooltip={dirtyTabs[tab.id] ? 'Unsaved changes' : undefined}
+                data-testid={testIds.appConfig.settingsTab(tab.id)}
+                onChangeTab={(event) => {
+                  event.preventDefault();
+                  activateSettingsTab(tab.id);
+                }}
+              />
+            ))}
+          </TabsBar>
+        </div>
+      </div>
 
       {dirtyTabs[activeTab] && (
         <Alert
@@ -1362,18 +1321,6 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
               />
             </Field>
 
-            <Field
-              label="Summarize evicted tool results"
-              description="When a tool result leaves the recent window it is normally condensed by a cheap LLM call so the agent keeps a summary of older evidence. Turn this off to replace evicted results with a truncated copy of the raw content instead (no extra LLM cost)."
-              className="mt-2"
-            >
-              <Switch
-                aria-label="Summarize evicted tool results"
-                value={!state.toolCallSummarizationDisabled}
-                onChange={(e) => setState({ ...state, toolCallSummarizationDisabled: !e.currentTarget.checked })}
-              />
-            </Field>
-
             <FieldSet label="Tool discovery">
               <Field
                 label="Mode"
@@ -1430,126 +1377,8 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
               </Field>
             </FieldSet>
 
-            <Field
-              label="Keep recent tool results"
-              description={`How many of the most recent tool results stay in full; older ones are evicted to a short placeholder (default: ${DEFAULT_KEEP_RECENT_TOOL_RESULTS})`}
-              className="mt-2"
-              invalid={state.keepRecentToolResults < 1 || state.keepRecentToolResults > KEEP_RECENT_TOOL_RESULTS_LIMIT}
-              error={`Enter a value from 1 to ${KEEP_RECENT_TOOL_RESULTS_LIMIT}`}
-            >
-              <Input
-                width={20}
-                name="keepRecentToolResults"
-                type="number"
-                min={1}
-                max={KEEP_RECENT_TOOL_RESULTS_LIMIT}
-                value={state.keepRecentToolResults}
-                onChange={onChange}
-                invalid={
-                  state.keepRecentToolResults < 1 || state.keepRecentToolResults > KEEP_RECENT_TOOL_RESULTS_LIMIT
-                }
-              />
-            </Field>
-
-            <Field
-              label="Max tool result tokens"
-              description={`Per-result token cap applied to tool responses before they are cut off (default: ${DEFAULT_MAX_TOOL_RESPONSE_TOKENS})`}
-              className="mt-2"
-              invalid={state.maxToolResponseTokens < 1 || state.maxToolResponseTokens > TOOL_RESPONSE_TOKENS_LIMIT}
-              error={`Enter a value from 1 to ${TOOL_RESPONSE_TOKENS_LIMIT}`}
-            >
-              <Input
-                width={20}
-                name="maxToolResponseTokens"
-                type="number"
-                min={1}
-                max={TOOL_RESPONSE_TOKENS_LIMIT}
-                value={state.maxToolResponseTokens}
-                onChange={onChange}
-                invalid={state.maxToolResponseTokens < 1 || state.maxToolResponseTokens > TOOL_RESPONSE_TOKENS_LIMIT}
-              />
-            </Field>
-
-            <Field
-              label="Aggressive tool result tokens"
-              description={`Second-pass per-result cap applied when the context is still over budget after the first pass (default: ${DEFAULT_AGGRESSIVE_TOOL_RESPONSE_TOKENS})`}
-              className="mt-2"
-              invalid={
-                state.aggressiveToolResponseTokens < 1 ||
-                state.aggressiveToolResponseTokens > TOOL_RESPONSE_TOKENS_LIMIT
-              }
-              error={`Enter a value from 1 to ${TOOL_RESPONSE_TOKENS_LIMIT}`}
-            >
-              <Input
-                width={20}
-                name="aggressiveToolResponseTokens"
-                type="number"
-                min={1}
-                max={TOOL_RESPONSE_TOKENS_LIMIT}
-                value={state.aggressiveToolResponseTokens}
-                onChange={onChange}
-                invalid={
-                  state.aggressiveToolResponseTokens < 1 ||
-                  state.aggressiveToolResponseTokens > TOOL_RESPONSE_TOKENS_LIMIT
-                }
-              />
-            </Field>
-
-            <Field
-              label="Max high-volume tool result tokens"
-              description={`Per-result cap for raw-data query tools (logs, metrics, traces, profiles, dashboards) in the first pass (default: ${DEFAULT_MAX_HIGH_VOLUME_TOOL_RESPONSE_TOKENS})`}
-              className="mt-2"
-              invalid={
-                state.maxHighVolumeToolResponseTokens < 1 ||
-                state.maxHighVolumeToolResponseTokens > TOOL_RESPONSE_TOKENS_LIMIT
-              }
-              error={`Enter a value from 1 to ${TOOL_RESPONSE_TOKENS_LIMIT}`}
-            >
-              <Input
-                width={20}
-                name="maxHighVolumeToolResponseTokens"
-                type="number"
-                min={1}
-                max={TOOL_RESPONSE_TOKENS_LIMIT}
-                value={state.maxHighVolumeToolResponseTokens}
-                onChange={onChange}
-                invalid={
-                  state.maxHighVolumeToolResponseTokens < 1 ||
-                  state.maxHighVolumeToolResponseTokens > TOOL_RESPONSE_TOKENS_LIMIT
-                }
-              />
-            </Field>
-
-            <Field
-              label="Aggressive high-volume tool result tokens"
-              description={`Second-pass per-result cap for raw-data query tools (default: ${DEFAULT_AGGRESSIVE_HIGH_VOLUME_TOOL_RESPONSE_TOKENS})`}
-              className="mt-2"
-              invalid={
-                state.aggressiveHighVolumeToolResponseTokens < 1 ||
-                state.aggressiveHighVolumeToolResponseTokens > TOOL_RESPONSE_TOKENS_LIMIT
-              }
-              error={`Enter a value from 1 to ${TOOL_RESPONSE_TOKENS_LIMIT}`}
-            >
-              <Input
-                width={20}
-                name="aggressiveHighVolumeToolResponseTokens"
-                type="number"
-                min={1}
-                max={TOOL_RESPONSE_TOKENS_LIMIT}
-                value={state.aggressiveHighVolumeToolResponseTokens}
-                onChange={onChange}
-                invalid={
-                  state.aggressiveHighVolumeToolResponseTokens < 1 ||
-                  state.aggressiveHighVolumeToolResponseTokens > TOOL_RESPONSE_TOKENS_LIMIT
-                }
-              />
-            </Field>
-
             <div className="mt-3">
-              <Button
-                onClick={onSubmitAgentRuntimeSettings}
-                disabled={isAgentRuntimeDisabled || isContextManagementInvalid || isToolSearchInvalid}
-              >
+              <Button onClick={onSubmitAgentRuntimeSettings} disabled={isAgentRuntimeDisabled || isToolSearchInvalid}>
                 Save agent runtime
               </Button>
             </div>
@@ -1900,7 +1729,6 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
           <SkillsTab
             savedEntries={savedJsonData.skills?.entries ?? {}}
             onSaveEntries={saveSkillEntries}
-            legacyPromptSkills={legacyPromptSkills}
             focusSkill={skillFocus ?? undefined}
             onFocusConsumed={() => setSkillFocus(null)}
           />

@@ -93,8 +93,6 @@ type PluginSettings struct {
 	RiskOverrides            map[string]mcp.ToolRiskOverride `json:"riskOverrides,omitempty"`
 
 	DefaultSystemPrompt string `json:"defaultSystemPrompt,omitempty"`
-	InvestigationPrompt string `json:"investigationPrompt,omitempty"`
-	PerformancePrompt   string `json:"performancePrompt,omitempty"`
 
 	// Skills holds admin-managed entries from the AppConfig Skills tab:
 	// overrides of bundled skills and fully custom skills.
@@ -318,7 +316,6 @@ func NewPlugin(ctx context.Context, settings backend.AppInstanceSettings) (insta
 	}
 
 	skillRegistry := skills.NewRegistry(pluginSettings.Skills, logger)
-	applyLegacyPromptOverrides(skillRegistry, pluginSettings, logger)
 
 	// Use a standalone context instead of the SDK-provided ctx.
 	// The SDK ctx is scoped to the factory call and gets cancelled
@@ -1829,30 +1826,6 @@ func skillEventInfos(list []*skills.Skill) []agent.RunStartedSkill {
 		out = append(out, agent.RunStartedSkill{Name: s.Name, Description: s.Description})
 	}
 	return out
-}
-
-// applyLegacyPromptOverrides keeps pre-skills jsonData prompt customizations
-// working: a configured investigationPrompt/performancePrompt replaces the
-// matching bundled skill's user-prompt template — but only until the admin
-// manages that skill through the Skills tab (any entry for it exists), which
-// takes precedence so the override can be changed or cleared there.
-func applyLegacyPromptOverrides(registry *skills.Registry, settings PluginSettings, logger log.Logger) {
-	legacyFields := map[string]string{
-		skills.TypeSkillNames["investigation"]: settings.InvestigationPrompt,
-		skills.TypeSkillNames["performance"]:   settings.PerformancePrompt,
-	}
-	for skillName, legacyPrompt := range legacyFields {
-		if legacyPrompt == "" {
-			continue
-		}
-		if registry.HasEntry(skillName) {
-			logger.Info("Legacy prompt field ignored — skill is managed in the Skills tab", "skill", skillName)
-			continue
-		}
-		if err := registry.SetUserPromptOverride(skillName, legacyPrompt); err != nil {
-			logger.Warn("Legacy prompt override not applied — edit the skill in the Skills tab instead", "skill", skillName, "error", err)
-		}
-	}
 }
 
 func (p *Plugin) handleAgentEvals(w http.ResponseWriter, r *http.Request) {

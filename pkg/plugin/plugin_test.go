@@ -652,23 +652,11 @@ func TestHandlePromptDefaults(t *testing.T) {
 			t.Fatalf("failed to decode response: %v", err)
 		}
 
-		for _, key := range []string{"defaultSystemPrompt", "investigationPrompt", "performancePrompt"} {
-			if body[key] == "" {
-				t.Errorf("key %q is empty", key)
-			}
+		if body["defaultSystemPrompt"] == "" {
+			t.Error("defaultSystemPrompt is empty")
 		}
-
 		if body["defaultSystemPrompt"] != DefaultSystemPrompt {
 			t.Error("defaultSystemPrompt does not match Go constant")
-		}
-		for key, skillName := range map[string]string{
-			"investigationPrompt": skills.TypeSkillNames["investigation"],
-			"performancePrompt":   skills.TypeSkillNames["performance"],
-		} {
-			s, ok := p.skillRegistry.Get(skillName)
-			if !ok || body[key] != s.UserPrompt {
-				t.Errorf("%s does not match the bundled skill user prompt", key)
-			}
 		}
 	})
 
