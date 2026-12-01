@@ -18,7 +18,7 @@ The agent turns an LLM tool call into one MCP call. When the tool catalog is lar
 |---|---|---|---|---|
 | See every MCP tool | yes | yes | no | `pkg/agent/loop.go:161` |
 | See read-only MCP tools | yes | yes | yes | `pkg/rbac/rbac.go:19` |
-| Call a listed tool | yes | yes | read-only only | `pkg/agent/loop.go:974` |
+| Call a listed tool | yes | yes | read-only only | `pkg/agent/loop.go:937` |
 | Use `search_tools` | yes | yes | yes | `pkg/agent/search_tools.go:347` |
 | Exceed the activated-tool cap | no | no | no | `pkg/agent/search_tools.go:222` |
 RBAC applies at listing and again at execution. The index is built from the already-filtered set, so search cannot reveal a forbidden tool. `VERIFIED` — `pkg/agent/loop.go:161`
@@ -62,10 +62,10 @@ The agent path has no dedicated route. The direct MCP edge is `POST /api/mcp/cal
 9. `search_tools` runs only when discovery is enabled for the run. `VERIFIED` — `pkg/agent/search_tools.go:349`
 10. Every other call resolves the tool by exact name in the proxy. `VERIFIED` — `pkg/agent/loop.go:972`
 11. An unknown tool returns `Unknown tool: <name>` with `isError` true and kind `tool`. `VERIFIED` — `pkg/agent/loop.go:972`
-12. RBAC is re-checked at execution. `VERIFIED` — `pkg/agent/loop.go:974`
+12. RBAC is re-checked at execution. `VERIFIED` — `pkg/agent/loop.go:937`
 13. A tool disabled in server settings is rejected. `VERIFIED` — `pkg/agent/loop.go:976`
 14. Arguments must parse as a JSON object. `VERIFIED` — `pkg/agent/loop.go:982`
-15. Graphiti arguments are org-scoped before the call. `VERIFIED` — `pkg/agent/loop.go:985`
+15. Graphiti arguments are org-scoped before the call. `VERIFIED` — `pkg/agent/loop.go:948`
 16. The MCP call receives user id, org id, org name, and scope org id. `VERIFIED` — `pkg/agent/loop.go:987`
 17. A transport failure returns kind `transport`; other proxy failures return kind `protocol`. `VERIFIED` — `pkg/agent/loop.go:989`
 18. A tool-level error returns the extracted text with kind `tool`. `VERIFIED` — `pkg/agent/loop.go:997`
@@ -98,7 +98,7 @@ The agent path has no dedicated route. The direct MCP edge is `POST /api/mcp/cal
 45. Execution resolves a name against the current catalog, so a replacement named in an error is callable in the same run. `VERIFIED` — `pkg/mcp/proxy.go:380`
 ## Invariants
 - A tool the user cannot call is never indexed or advertised. `VERIFIED` — `pkg/agent/search_tools.go:104`
-- RBAC is checked again after name resolution. `VERIFIED` — `pkg/agent/loop.go:974`
+- RBAC is checked again after name resolution. `VERIFIED` — `pkg/agent/loop.go:937`
 - Tool results keep the assistant call order. `VERIFIED` — `pkg/agent/loop.go:618`
 - A tool call never reaches MCP with unparsed arguments. `VERIFIED` — `pkg/agent/loop.go:982`
 - The activated set never exceeds the count or token caps. `VERIFIED` — `pkg/agent/search_tools.go:229`
@@ -108,10 +108,10 @@ The agent path has no dedicated route. The direct MCP edge is `POST /api/mcp/cal
 |---|---|---|
 | Unknown tool name | `tool_call_result` with "Unknown tool", `isError` true | `pkg/agent/loop.go:972` |
 | Viewer calls a write tool | `tool_call_result` with "Access denied", kind `tool` | `pkg/agent/loop.go:975` |
-| Tool disabled in settings | `tool_call_result` with "disabled in MCP server settings" | `pkg/agent/loop.go:1011` |
+| Tool disabled in settings | `tool_call_result` with "disabled in MCP server settings" | `pkg/agent/loop.go:941` |
 | Invalid JSON arguments | `tool_call_result` with "Invalid tool arguments" | `pkg/agent/loop.go:983` |
 | MCP transport error | raw error to the UI; directive to the model, kind `transport` | `pkg/agent/loop.go:644` |
-| MCP protocol error | `tool_call_result` with the error text, kind `protocol` | `pkg/agent/loop.go:994` |
+| MCP protocol error | `tool_call_result` with the error text, kind `protocol` | `pkg/agent/loop.go:957` |
 | `search_tools` when discovery is off | tool error "Tool discovery is not enabled for this run" | `pkg/agent/search_tools.go:350` |
 | `search_tools` without `query` | tool error "requires a 'query' argument" | `pkg/agent/search_tools.go:360` |
 ## Data and Persistence

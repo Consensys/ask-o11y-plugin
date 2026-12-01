@@ -22,8 +22,8 @@ Limits stay correct across replicas when Redis is configured.
 |---|---|---|---|---|
 | Create a share link for own session | yes | yes | yes | `pkg/plugin/plugin.go:2451` |
 | Read a share link in the same org | yes | yes | yes | `pkg/plugin/plugin.go:2537` |
-| Revoke a share that they created | yes | yes | yes | `pkg/plugin/plugin.go:2591` |
-| List shares for own sessions | yes | yes | yes | `pkg/plugin/plugin.go:2849` |
+| Revoke a share that they created | yes | yes | yes | `pkg/plugin/plugin.go:2546` |
+| List shares for own sessions | yes | yes | yes | `pkg/plugin/plugin.go:2804` |
 
 ## Contract
 
@@ -33,8 +33,8 @@ Limits stay correct across replicas when Redis is configured.
 |---|---|---|---|
 | POST | `/api/sessions/share` | `handleCreateShare` | `pkg/plugin/plugin.go:2451` |
 | GET | `/api/sessions/shared/{shareId}` | `handleGetSharedSession` | `pkg/plugin/plugin.go:2537` |
-| DELETE | `/api/sessions/share/{shareId}` | `handleDeleteShare` | `pkg/plugin/plugin.go:2591` |
-| GET | `/api/sessions/{id}/shares` | `handleGetSessionShares` | `pkg/plugin/plugin.go:2849` |
+| DELETE | `/api/sessions/share/{shareId}` | `handleDeleteShare` | `pkg/plugin/plugin.go:2546` |
+| GET | `/api/sessions/{id}/shares` | `handleGetSessionShares` | `pkg/plugin/plugin.go:2804` |
 
 ### SSE events
 

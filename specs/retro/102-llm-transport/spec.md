@@ -26,7 +26,7 @@ No role receives a different model. Model choice is not an RBAC boundary. `VERIF
 | Method | Path | Handler | Evidence |
 |---|---|---|---|
 | POST | `/api/agent/run?model=base\|large` | `handleAgentRun` | `pkg/plugin/plugin.go:589` |
-| GET | `/api/agent/runs/{runId}` | `handleAgentRuns` | `pkg/plugin/plugin.go:1431` |
+| GET | `/api/agent/runs/{runId}` | `handleAgentRuns` | `pkg/plugin/plugin.go:1443` |
 The run response carries `model` and `modelSource` (`auto`, `request`, `session`, or `skill`). `VERIFIED` — `pkg/plugin/plugin.go:1269`
 ### SSE events
 | Event | Payload fields | Evidence |
