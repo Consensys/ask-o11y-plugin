@@ -14,6 +14,12 @@ describe('oauthClient', () => {
     fetchMock.mockReset();
   });
 
+  it('namespaces the localStorage result key with the plugin id', () => {
+    // The callback page is served on the Grafana origin, so an unnamespaced
+    // key collides with every other plugin's storage.
+    expect(OAUTH_RESULT_KEY).toBe('consensys-asko11y-app-oauth-result');
+  });
+
   it('builds subpath-aware start URLs and escapes the server ID', () => {
     expect(startOAuthUrl('my server')).toBe(
       '/grafana/api/plugins/consensys-asko11y-app/resources/api/oauth/my%20server/start'

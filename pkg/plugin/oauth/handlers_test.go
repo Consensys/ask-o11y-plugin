@@ -174,6 +174,22 @@ func TestCallbackEscapesProviderError(t *testing.T) {
 	}
 }
 
+// TestCallbackHTMLUsesNamespacedStorageKey pins the localStorage key to the
+// plugin id. The key was previously shared with any other plugin on the
+// Grafana origin.
+func TestCallbackHTMLUsesNamespacedStorageKey(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeCallbackHTML(rec, "srv", true, "")
+
+	body := rec.Body.String()
+	if !strings.Contains(body, "'consensys-asko11y-app-oauth-result'") {
+		t.Fatalf("callback page must write the namespaced key:\n%s", body)
+	}
+	if strings.Contains(body, "'asko11y-oauth-result'") {
+		t.Fatalf("callback page still writes the unprefixed key:\n%s", body)
+	}
+}
+
 func TestUnknownServer404s(t *testing.T) {
 	mgr := newTestManager(t, nil)
 	mux := http.NewServeMux()

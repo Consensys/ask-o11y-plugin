@@ -59,7 +59,7 @@ func postToken(ctx context.Context, httpClient *http.Client, cfg *mcp.OAuthConfi
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return Token{}, fmt.Errorf("token endpoint: %w", err)
+		return Token{}, redactTransportError("token endpoint", cfg.TokenURL, err)
 	}
 	defer resp.Body.Close()
 
