@@ -2,7 +2,7 @@
 
 **Capability ID**: `123-app-shell`
 **Status**: Retrospective
-**Last verified**: `7e50ade`
+**Last verified**: `a5f4fa9`
 **Owner**: Ask O11y maintainers
 **Module**: `src/module.tsx`, `src/components/AppConfig/`, `src/services/`, `src/utils/`
 
@@ -146,7 +146,7 @@ Configuration is gated twice: the nav entry requires role `Admin`, and the actio
 | --------------------- | ---------------------------------- | --------------- | --------------- | -------------------------------------------- |
 | Plugin jsonData       | all keys above                     | plugin lifetime | constants above | `src/components/AppConfig/AppConfig.tsx:386` |
 | Plugin secureJsonData | `mcpServerHeader.<serverId>.<key>` | plugin lifetime | empty           | `src/components/AppConfig/AppConfig.tsx:887` |
-| sessionStorage        | `settings.activeTab`               | tab lifetime    | `general`       | `src/components/AppConfig/AppConfig.tsx:162` |
+| sessionStorage        | `settings.activeTab`               | tab lifetime    | `display`       | `src/components/AppConfig/AppConfig.tsx:162` |
 
 ## Observability
 
