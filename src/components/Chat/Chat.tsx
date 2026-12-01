@@ -7,7 +7,6 @@ import { useEmbeddingAllowed } from './hooks/useEmbeddingAllowed';
 import { useChatScene } from './hooks/useChatScene';
 import { useSidePanelState } from './hooks/useSidePanelState';
 import { ChatInterfaceState } from './scenes/ChatInterfaceScene';
-import { GrafanaPageState } from './scenes/GrafanaPageScene';
 import {
   SessionSidebar,
   NewChatButton,
@@ -16,6 +15,9 @@ import {
   ModelSelector,
   McpConnectionsButton,
 } from './components';
+import { SidePanel } from './components/SidePanel/SidePanel';
+import { WorkspaceLayout } from './components/Workspace/WorkspaceLayout';
+import { WorkspacePane, WorkspacePaneTab } from './components/Workspace/WorkspacePane';
 import { ChatInputRef } from './components/ChatInput/ChatInput';
 import { ChatErrorBoundary } from '../ErrorBoundary';
 import type { SessionMetadata } from './hooks/useSessionManager';
@@ -124,6 +126,8 @@ function ChatComponent({
   // Docked history panel is shown by default in the interactive chat so past
   // conversations are discoverable; hidden in read-only/shared views.
   const [isHistoryOpen, setIsHistoryOpen] = useState(!readOnly);
+  const [isPaneOpen, setIsPaneOpen] = useState(false);
+  const [paneTab, setPaneTab] = useState<WorkspacePaneTab>('evidence');
 
   const {
     visiblePageRefs,
@@ -244,52 +248,70 @@ function ChatComponent({
     ]
   );
 
-  const grafanaPageState: GrafanaPageState = useMemo(
-    () => ({
-      pageRefs: visiblePageRefs,
-      activeTabIndex: 0,
-      kioskModeEnabled,
-      onRemoveTab: handleRemoveTab,
-      onClose: handleSidePanelClose,
-    }),
-    [visiblePageRefs, handleRemoveTab, kioskModeEnabled, handleSidePanelClose]
-  );
+  const { scene: chatScene, error: chatSceneError } = useChatScene(chatInterfaceState);
 
-  const { scene: chatScene, error: chatSceneError } = useChatScene(
-    showSidePanel,
-    chatInterfaceState,
-    grafanaPageState,
-    chatPanelPosition
+  // A detected Grafana page opens the pane on its Page tab; the evidence tab
+  // stays one click away and keeps its selection.
+  useEffect(() => {
+    if (showSidePanel) {
+      setIsPaneOpen(true);
+      setPaneTab('page');
+    }
+  }, [showSidePanel]);
+
+  const chatColumn = chatScene ? <chatScene.Component model={chatScene} /> : null;
+
+  const pane = (
+    <WorkspacePane
+      activeTab={paneTab}
+      onTabChange={setPaneTab}
+      evidence={null}
+      page={
+        <SidePanel
+          isOpen
+          onClose={handleSidePanelClose}
+          pageRefs={visiblePageRefs}
+          onRemoveTab={handleRemoveTab}
+          embedded
+          kioskModeEnabled={kioskModeEnabled}
+        />
+      }
+    />
   );
 
   return (
     <div
       ref={containerRef}
-      className="w-full h-full flex"
+      className="w-full h-full"
       role="main"
       aria-label="Chat interface"
       style={{
         backgroundColor: theme.colors.background.canvas,
       }}
     >
-      <SessionSidebar
-        sessionManager={sessionManager}
-        currentSessionId={sessionManager.currentSessionId}
-        isOpen={isHistoryOpen}
-        onClose={() => setIsHistoryOpen(false)}
-        docked={!readOnly}
-      />
-
-      {chatSceneError && (
+      {chatSceneError ? (
         <Alert severity="error" title="Chat failed to load" className="m-4">
           {chatSceneError}
         </Alert>
-      )}
-
-      {chatScene && (
-        <div data-plugin-split-layout style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          <chatScene.Component model={chatScene} />
-        </div>
+      ) : (
+        <WorkspaceLayout
+          railOpen={isHistoryOpen}
+          paneOpen={isPaneOpen}
+          onToggleRail={() => setIsHistoryOpen((open) => !open)}
+          onTogglePane={() => setIsPaneOpen((open) => !open)}
+          paneSide={chatPanelPosition}
+          rail={
+            <SessionSidebar
+              sessionManager={sessionManager}
+              currentSessionId={sessionManager.currentSessionId}
+              isOpen={isHistoryOpen}
+              onClose={() => setIsHistoryOpen(false)}
+              docked={!readOnly}
+            />
+          }
+          chat={chatColumn}
+          pane={pane}
+        />
       )}
     </div>
   );
