@@ -18,6 +18,7 @@ import {
 import { SidePanel } from './components/SidePanel/SidePanel';
 import { WorkspaceLayout } from './components/Workspace/WorkspaceLayout';
 import { WorkspacePane, WorkspacePaneTab } from './components/Workspace/WorkspacePane';
+import { EvidencePanel } from './components/Evidence/EvidencePanel';
 import { ChatInputRef } from './components/ChatInput/ChatInput';
 import { ChatErrorBoundary } from '../ErrorBoundary';
 import type { SessionMetadata } from './hooks/useSessionManager';
@@ -261,11 +262,21 @@ function ChatComponent({
 
   const chatColumn = chatScene ? <chatScene.Component model={chatScene} /> : null;
 
+  const lastAssistantMessage = [...chatHistory].reverse().find((message) => message.role === 'assistant');
+  const hasReport = Boolean(lastAssistantMessage?.finalReport);
+
+  // A finished report is the signal that the canvas has something to show.
+  useEffect(() => {
+    if (hasReport) {
+      setIsPaneOpen(true);
+    }
+  }, [hasReport]);
+
   const pane = (
     <WorkspacePane
       activeTab={paneTab}
       onTabChange={setPaneTab}
-      evidence={null}
+      evidence={<EvidencePanel messages={chatHistory} />}
       page={
         <SidePanel
           isOpen
