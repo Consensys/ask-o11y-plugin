@@ -16,6 +16,15 @@ type SessionMessage struct {
 	ToolCalls  json.RawMessage `json:"toolCalls,omitempty"`
 	PageRefs   json.RawMessage `json:"pageRefs,omitempty"`
 	TokenUsage json.RawMessage `json:"tokenUsage,omitempty"`
+	// Evidence, FinalReport, Skills, DiscoveredTools and Approvals are stored
+	// so a reloaded session renders the same answer chrome and evidence canvas
+	// as the live run. They are opaque JSON to the store.
+	Evidence        json.RawMessage `json:"evidence,omitempty"`
+	FinalReport     json.RawMessage `json:"finalReport,omitempty"`
+	Skills          json.RawMessage `json:"skills,omitempty"`
+	DiscoveredTools json.RawMessage `json:"discoveredTools,omitempty"`
+	Approvals       json.RawMessage `json:"approvals,omitempty"`
+	Error           string          `json:"error,omitempty"`
 }
 
 type ChatSession struct {

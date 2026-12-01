@@ -1,9 +1,12 @@
 package plugin
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
+	"consensys-asko11y-app/pkg/agent"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 )
 
@@ -389,5 +392,65 @@ func TestSessionStore_PinAndArchive(t *testing.T) {
 	}
 	if !got.Archived {
 		t.Fatal("a nil Archived must leave the archive flag unchanged")
+	}
+}
+
+func TestSessionStore_KeepsEvidenceAndFinalReport(t *testing.T) {
+	store := newTestSessionStore()
+
+	session, _ := store.CreateSession(1, 1, "rich messages", []SessionMessage{{Role: "user", Content: "investigate"}})
+
+	messages := []SessionMessage{
+		{Role: "user", Content: "investigate"},
+		{
+			Role:        "assistant",
+			Content:     "the pool is saturated",
+			Evidence:    json.RawMessage(`[{"id":"e1","title":"p95 latency","summary":"rose to 1.9s"}]`),
+			FinalReport: json.RawMessage(`{"verdict":"pool saturation","summary":"the pool is saturated"}`),
+			Skills:      json.RawMessage(`[{"name":"investigating-alerts"}]`),
+		},
+	}
+
+	if err := store.UpdateSession(session.ID, 1, 1, SessionUpdate{Messages: messages}); err != nil {
+		t.Fatalf("update failed: %v", err)
+	}
+
+	got, err := store.GetSession(session.ID, 1, 1)
+	if err != nil {
+		t.Fatalf("get failed: %v", err)
+	}
+	if len(got.Messages) != 2 {
+		t.Fatalf("messages = %d, want 2", len(got.Messages))
+	}
+
+	assistant := got.Messages[1]
+	if len(assistant.Evidence) == 0 || !strings.Contains(string(assistant.Evidence), "p95 latency") {
+		t.Fatalf("evidence not persisted: %s", assistant.Evidence)
+	}
+	if len(assistant.FinalReport) == 0 || !strings.Contains(string(assistant.FinalReport), "pool saturation") {
+		t.Fatalf("final report not persisted: %s", assistant.FinalReport)
+	}
+	if len(assistant.Skills) == 0 || !strings.Contains(string(assistant.Skills), "investigating-alerts") {
+		t.Fatalf("skills not persisted: %s", assistant.Skills)
+	}
+}
+
+func TestReconstructAssistantMessageKeepsEvidenceAndReport(t *testing.T) {
+	events := []agent.SSEEvent{
+		{Type: "evidence", Data: agent.EvidenceEvent{ID: "e1", Title: "p95 latency", Summary: "rose to 1.9s"}},
+		{Type: "content", Data: agent.ContentEvent{Content: "the pool is saturated"}},
+		{Type: "final_report", Data: agent.FinalReportEvent{Verdict: "pool saturation", Summary: "the pool is saturated", Confidence: "high"}},
+	}
+
+	msg := reconstructAssistantMessage(events)
+
+	if !strings.Contains(string(msg.Evidence), "p95 latency") {
+		t.Fatalf("evidence not captured: %s", msg.Evidence)
+	}
+	if !strings.Contains(string(msg.FinalReport), "pool saturation") {
+		t.Fatalf("final report not captured: %s", msg.FinalReport)
+	}
+	if !strings.Contains(string(msg.FinalReport), `"confidence":"high"`) {
+		t.Fatalf("report fields lost: %s", msg.FinalReport)
 	}
 }

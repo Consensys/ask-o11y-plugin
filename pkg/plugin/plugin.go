@@ -2915,6 +2915,8 @@ func truncateTitle(s string, maxLen int) string {
 func reconstructAssistantMessage(events []agent.SSEEvent) SessionMessage {
 	var content string
 	var tokenUsageRaw json.RawMessage
+	var finalReportRaw json.RawMessage
+	var evidenceItems []json.RawMessage
 	// Merge tool_call_start and tool_call_result by ID so each tool call
 	// produces exactly one entry (no duplicates when reopening a session).
 	toolCallsByID := make(map[string]map[string]interface{})
@@ -2933,6 +2935,14 @@ func reconstructAssistantMessage(events []agent.SSEEvent) SessionMessage {
 						tokenUsageRaw = data
 					}
 				}
+			}
+		case "final_report":
+			if data, err := json.Marshal(e.Data); err == nil {
+				finalReportRaw = data
+			}
+		case "evidence":
+			if data, err := json.Marshal(e.Data); err == nil {
+				evidenceItems = append(evidenceItems, data)
 			}
 		case "content":
 			if ce, ok := e.Data.(agent.ContentEvent); ok {
@@ -2997,9 +3007,16 @@ func reconstructAssistantMessage(events []agent.SSEEvent) SessionMessage {
 	}
 
 	msg := SessionMessage{
-		Role:       "assistant",
-		Content:    content,
-		TokenUsage: tokenUsageRaw,
+		Role:        "assistant",
+		Content:     content,
+		TokenUsage:  tokenUsageRaw,
+		FinalReport: finalReportRaw,
+	}
+
+	if len(evidenceItems) > 0 {
+		if data, err := json.Marshal(evidenceItems); err == nil {
+			msg.Evidence = data
+		}
 	}
 
 	if len(toolCallOrder) > 0 {
