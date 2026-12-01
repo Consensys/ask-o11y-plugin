@@ -33,7 +33,7 @@ Configuration is gated twice: the nav entry requires role `Admin`, and the actio
 | GET    | `…/api/graphiti/status`                                            | `AppConfig` mount       | `src/components/AppConfig/AppConfig.tsx:1026`  |
 | POST   | `…/api/graphiti/discover`                                          | `onBuildKnowledgeGraph` | `src/components/AppConfig/AppConfig.tsx:1114` |
 | GET    | `…/api/agent/runs/{runId}`                                         | discovery poll          | `src/components/AppConfig/AppConfig.tsx:1058`  |
-| PUT    | `/api/plugins/{pluginId}/settings`                                 | `updatePluginAndReload` | `src/components/AppConfig/AppConfig.tsx:2189` |
+| PUT    | `/api/plugins/{pluginId}/settings`                                 | `updatePlugin` | `src/components/AppConfig/AppConfig.tsx:1324` |
 
 ### SSE events
 
@@ -48,12 +48,12 @@ Configuration is gated twice: the nav entry requires role `Admin`, and the actio
 | `maxTotalTokens`          | `jsonData` | `64000`                 | `src/components/AppConfig/AppConfig.tsx:135`  |
 | `approvalPolicy`          | `jsonData` | `approval-gated-writes` | `src/components/AppConfig/AppConfig.tsx:412`  |
 | `maxParallelToolCalls`    | `jsonData` | `4`                     | `src/components/AppConfig/AppConfig.tsx:413`  |
-| `toolSearch.mode`         | `jsonData` | `auto`                  | `src/components/AppConfig/AppConfig.tsx:151`  |
+| `toolSearch.mode`         | `jsonData` | `auto`                  | `src/components/AppConfig/AppConfig.tsx:354`  |
 | `toolSearch.budgetTokens` | `jsonData` | `6000`                  | `src/components/AppConfig/AppConfig.tsx:152`  |
 | `useBuiltInMCP`           | `jsonData` | `false`                 | `src/components/AppConfig/AppConfig.tsx:450`  |
 | `mcpServers`              | `jsonData` | `[]`                    | `src/components/AppConfig/AppConfig.tsx:446`  |
 | `kioskModeEnabled`        | `jsonData` | `true`                  | `src/components/AppConfig/AppConfig.tsx:456`  |
-| `chatPanelPosition`       | `jsonData` | `right`                 | `src/components/AppConfig/AppConfig.tsx:459`  |
+| `chatPanelPosition`       | `jsonData` | `right`                 | `src/components/AppConfig/AppConfig.tsx:338`  |
 | `skills.entries`          | `jsonData` | `{}`                    | `src/components/AppConfig/AppConfig.tsx:1065` |
 
 ### MCP tool names
@@ -77,17 +77,17 @@ Configuration is gated twice: the nav entry requires role `Admin`, and the actio
 11. Role grants: Reader to Viewer, Editor, Admin; Operator to Editor, Admin; Administrator to Admin. `VERIFIED` — `src/plugin.json:90`
 12. The config page has seven tabs in fixed order: General, Agent Runtime, MCP, Service Graph, Skills, Workflows, Prompts. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:164`
 13. The tab is restored from sessionStorage after a save and reload. `VERIFIED` — test `restores the active settings tab from session storage`
-14. A tab change rewrites the hash with `replaceState` and stores the tab. `ASSUMED` — `src/components/AppConfig/AppConfig.tsx:416`
+14. A tab change rewrites the hash with `locationService.replace` and stores the tab. `ASSUMED` — `src/components/AppConfig/AppConfig.tsx:296`
 15. A dirty tab shows `*` plus an "Unsaved changes" Alert. `VERIFIED` — test `shows unsaved changes notice for edited settings tabs`
 16. Saving reloads the page and returns to the same tab. `VERIFIED` — test `should return to the active settings tab after saving`
 17. The Skills tab never counts as dirty, because it saves on each action. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:585`
-18. General writes `maxTotalTokens`. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1103`
+18. Runtime writes `maxTotalTokens`. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1106`
 19. `maxTotalTokens` must be 1000..1000000; Save is disabled outside it. `VERIFIED` — test `should save valid config and reject invalid token limits`
-20. General also writes `kioskModeEnabled` and `chatPanelPosition` in the same save as `maxTotalTokens`, through the single "Save general settings" button. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1104`, `src/components/AppConfig/AppConfig.tsx:1920`
-21. Agent Runtime writes the approval policy, the parallel-call cap, eval capture, four context limits, summarization, and tool search. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1110`
-22. `maxParallelToolCalls` must be 1..16. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1294`
+20. Display writes `kioskModeEnabled` and `chatPanelPosition` through its own Save; `maxTotalTokens` is written by Runtime, in a separate section and a separate save. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1074`, `src/components/AppConfig/sections/DisplaySection.tsx:18`
+21. Runtime writes the approval policy, the parallel-call cap, eval capture, the token budget and tool search. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1086`
+22. `maxParallelToolCalls` must be 1..16. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:438`
 23. Tool search mode is `off`, `auto`, or `on`. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:154`
-24. Discovery threshold input shows only in `auto` mode and must be 1..100000. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1338`
+24. Discovery threshold input shows only in `auto` mode and must be 1..100000. `VERIFIED` — `src/components/AppConfig/sections/RuntimeSection.tsx:142`
 25. `alwaysInclude` splits on commas, trims each name, and drops empty entries. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1134`
 26. MCP writes `mcpServers`, `useBuiltInMCP`, `builtInMCPToolSelections`, `useLocalGrafanaURL`, `localGrafanaPort`, and `trustedMCPServers`. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1195`
 27. A new server gets id `mcp-<epoch>`, name "New MCP Server", type `streamable-http`, and enabled state. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:738`
@@ -99,12 +99,12 @@ Configuration is gated twice: the nav entry requires role `Admin`, and the actio
 33. A blank header key disables the Add Header button. `VERIFIED` — test `should disable add-header when incomplete header exists`
 34. Header values save to `secureJsonData` as `mcpServerHeader.<serverId>.<key>`. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:887`
 35. A duplicate normalised header key blocks save and shows an error Alert. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1183`
-36. The built-in MCP toggle is disabled when `grafana-llm-app` MCP is unavailable. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1541`
+36. The built-in MCP toggle is disabled when `grafana-llm-app` MCP is unavailable. `VERIFIED` — `src/components/AppConfig/sections/MCPServersSection.tsx:126`
 37. Server status badges poll every 15 s and read "Status unknown" without data. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:461`
 38. Removing a server stages its stored header secrets for deletion. `ASSUMED` — `src/components/AppConfig/AppConfig.tsx:832`
 39. The Skills tab writes `jsonData.skills.entries` on each action. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1065`
 40. Toggling a pristine bundled skill keeps any override content. `VERIFIED` — `src/components/AppConfig/SkillsTab.tsx:74`
-41. Prompt templates render only after the defaults load. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1856`
+41. Prompt templates render only after the defaults load. `VERIFIED` — `src/components/AppConfig/sections/SystemPromptSection.tsx:23`
 42. A system prompt over 15000 characters blocks save and shows an error Alert. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1041`
 43. `canAccessTool` gives Admin and Editor every tool, and Viewer only `readOnlyHint` tools. `VERIFIED` — test `should allow Viewer to read-only tools only`
 44. `filterToolsByRole` is never called from the UI. `GAP` — no reference outside `src/utils/`
@@ -112,7 +112,7 @@ Configuration is gated twice: the nav entry requires role `Admin`, and the actio
 46. `PLUGIN_BASE_URL` is `/a/consensys-asko11y-app`, and `prefixRoute` appends a path. `VERIFIED` — test `should prefix route with plugin base URL`
 47. AppConfig test ids carry a literal `data-testid ` prefix. `VERIFIED` — `src/components/testIds.ts:9`
 48. `MCPToolsPage` exists but no route mounts it. `GAP` — `src/pages/MCPTools.tsx:27` has no importer
-49. URL writes go through `locationService.replace`, never `window.location` or `window.history`. `VERIFIED` — `src/hooks/useSessionUrl.ts:32`, `src/components/AppConfig/AppConfig.tsx:416`
+49. URL writes go through `locationService.replace`, never `window.location` or `window.history`. `VERIFIED` — `src/hooks/useSessionUrl.ts:32`, `src/components/AppConfig/AppConfig.tsx:296`
 50. The URL is read through `locationService`, never `window.location`. `VERIFIED` — `src/hooks/useSessionUrl.ts:24`, `src/components/AppConfig/AppConfig.tsx:355`
 51. Destructive actions confirm with `@grafana/ui` `ConfirmModal`, never a native `confirm`. `VERIFIED` — `src/components/Chat/components/SessionSidebar/SessionSidebar.tsx:243`
     Coverage tags:
@@ -125,8 +125,8 @@ Configuration is gated twice: the nav entry requires role `Admin`, and the actio
 
 ## Invariants
 
-- Every saved tab spreads `savedJsonData` first, so one tab never erases another. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1181`
-- A settings save reloads the page. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:2222`
+- Every saved section spreads `savedJsonData` first, so one section never erases another. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:1078`
+- A settings save does not reload the page: it writes, re-reads the settings and updates the shared store. `VERIFIED` — `src/components/AppConfig/AppConfig.tsx:583`, `src/services/pluginSettings.ts:38`
 - The plugin never writes `useBuiltInMCP: true` into `provisioning/plugins/full.yaml_`. `VERIFIED` — `.specify/memory/constitution.md:40`
 
 ## Failure Modes
@@ -134,10 +134,10 @@ Configuration is gated twice: the nav entry requires role `Admin`, and the actio
 | Condition                     | User-visible result                      | Evidence                                      |
 | ----------------------------- | ---------------------------------------- | --------------------------------------------- |
 | `maxTotalTokens` out of range | Field error, Save disabled               | `src/components/AppConfig/AppConfig.tsx:1290` |
-| MCP name empty                | Field error "Server name is required"    | `src/components/AppConfig/AppConfig.tsx:1629` |
-| MCP URL invalid               | Field error from `validateMCPServerURL`  | `src/components/AppConfig/AppConfig.tsx:1645` |
+| MCP name empty                | Field error "Server name is required"    | `src/components/AppConfig/AppConfig.tsx:219` |
+| MCP URL invalid               | Field error from `validateMCPServerURL`  | `src/components/AppConfig/AppConfig.tsx:225` |
 | Duplicate header key          | Save does nothing, no message            | `src/components/AppConfig/AppConfig.tsx:1242` |
-| Built-in MCP missing          | Warning Alert "Built-in MCP unavailable" | `src/components/AppConfig/AppConfig.tsx:1518` |
+| Built-in MCP missing          | Warning Alert "Built-in MCP unavailable" | `src/components/AppConfig/sections/MCPServersSection.tsx:103` |
 | Lazy chunk fails              | Error boundary "Application Error"       | `src/module.tsx:14`                           |
 
 ## Data and Persistence
