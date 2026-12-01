@@ -5,6 +5,20 @@ All notable changes to the Ask O11y Grafana plugin will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0](https://github.com/Consensys/ask-o11y-plugin/compare/v0.6.4...v0.7.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **config:** the `investigationPrompt` and `performancePrompt` jsonData fields are removed, and so are the six tool-truncation settings. Existing jsonData keys are ignored, not migrated. Evidence artifacts replace truncation and eviction summaries.
+
+### Features
+
+* **backend:** store large tool results as evidence artifacts, verify dashboard writes and state the search space ([#282](https://github.com/Consensys/ask-o11y-plugin/issues/282)) ([c4e6e8b](https://github.com/Consensys/ask-o11y-plugin/commit/c4e6e8b))
+* **config:** group the settings tabs and remove the legacy prompt fields and six truncation controls ([#283](https://github.com/Consensys/ask-o11y-plugin/issues/283)) ([bdadb8e](https://github.com/Consensys/ask-o11y-plugin/commit/bdadb8e))
+* **config:** one tab row of seven settings sections, titled cards, and saves that no longer reload the page ([#284](https://github.com/Consensys/ask-o11y-plugin/issues/284)) ([0f51127](https://github.com/Consensys/ask-o11y-plugin/commit/0f51127))
+
+
 ## [0.6.4](https://github.com/Consensys/ask-o11y-plugin/compare/v0.6.3...v0.6.4) (2026-12-01)
 
 
