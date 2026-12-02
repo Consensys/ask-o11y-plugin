@@ -5,6 +5,14 @@ All notable changes to the Ask O11y Grafana plugin will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0](https://github.com/Consensys/ask-o11y-plugin/compare/v0.7.0...v0.8.0) (2026-12-02)
+
+
+### Features
+
+* **chat:** workspace shell, evidence canvas, answer chrome and Grafana handoff ([#288](https://github.com/Consensys/ask-o11y-plugin/issues/288)) ([de4da18](https://github.com/Consensys/ask-o11y-plugin/commit/de4da18))
+
+
 ## [0.7.0](https://github.com/Consensys/ask-o11y-plugin/compare/v0.6.4...v0.7.0) (2026-12-01)
 
 
