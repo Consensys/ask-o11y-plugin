@@ -18,16 +18,16 @@ The agent sends every completion request through the Grafana LLM app. It picks `
 |---|---|---|---|---|
 | Request `base` or `large` per run | yes | yes | yes | `pkg/plugin/agent_model.go:14` |
 | Reject an unsupported model value | yes | yes | yes | `pkg/plugin/plugin.go:914` |
-| Reject a conflicting session model | yes | yes | yes | `pkg/plugin/plugin.go:1030` |
-| Inherit the model from an active skill | yes | yes | yes | `pkg/plugin/plugin.go:1095` |
+| Reject a conflicting session model | yes | yes | yes | `pkg/plugin/plugin.go:1037` |
+| Inherit the model from an active skill | yes | yes | yes | `pkg/plugin/plugin.go:1102` |
 No role receives a different model. Model choice is not an RBAC boundary. `VERIFIED` — `pkg/plugin/agent_model.go:14`
 ## Contract
 ### HTTP endpoints
 | Method | Path | Handler | Evidence |
 |---|---|---|---|
 | POST | `/api/agent/run?model=base\|large` | `handleAgentRun` | `pkg/plugin/plugin.go:589` |
-| GET | `/api/agent/runs/{runId}` | `handleAgentRuns` | `pkg/plugin/plugin.go:1443` |
-The run response carries `model` and `modelSource` (`auto`, `request`, `session`, or `skill`). `VERIFIED` — `pkg/plugin/plugin.go:1269`
+| GET | `/api/agent/runs/{runId}` | `handleAgentRuns` | `pkg/plugin/plugin.go:1456` |
+The run response carries `model` and `modelSource` (`auto`, `request`, `session`, or `skill`). `VERIFIED` — `pkg/plugin/plugin.go:1277`
 ### SSE events
 | Event | Payload fields | Evidence |
 |---|---|---|
@@ -38,7 +38,7 @@ The transport emits no event of its own. A transport failure reaches the client 
 | Key | Location | Default | Evidence |
 |---|---|---|---|
 | `model` | query parameter | empty (auto) | `pkg/plugin/agent_model.go:15` |
-| `model` | session record | empty | `pkg/plugin/plugin.go:1054` |
+| `model` | session record | empty | `pkg/plugin/plugin.go:1061` |
 | `model` | skill front matter | empty | `pkg/skills/selection.go:92` |
 | `maxTotalTokens` | plugin jsonData | 64000 | `pkg/agent/context_window.go:16` |
 | `maxIterations` | skill entry | 0 (unset) | `pkg/skills/registry.go:42` |
@@ -75,7 +75,7 @@ The transport emits no event of its own. A transport failure reaches the client 
 26. Auto selection returns `large` for messages longer than 700 runes. `VERIFIED` — `pkg/plugin/agent_model.go:35`
 27. Auto selection returns `large` on a keyword match, else `base`. `VERIFIED` — test `TestSelectAgentModelForTask`
 28. A `large` run falls back to `base` only when fallback is allowed and the error is at least HTTP 500. `VERIFIED` — `pkg/agent/loop.go:840`
-29. Fallback is allowed only for `auto` or `skill` sources with `large`. `VERIFIED` — `pkg/plugin/plugin.go:1141`
+29. Fallback is allowed only for `auto` or `skill` sources with `large`. `VERIFIED` — `pkg/plugin/plugin.go:1148`
 30. Usage is read from `prompt_tokens`, `completion_tokens`, and `total_tokens` on the final usage chunk. `VERIFIED` — `pkg/agent/types.go:65`
 31. Usage accumulates per model and appears on `done` as totals plus `usageByModel`. `VERIFIED` — `pkg/agent/loop.go:363`
 32. The completion budget is `maxTotalTokens / 8`, clamped to 512–4096, and capped at half the total. `VERIFIED` — test `TestCompletionTokenBudget`
@@ -98,12 +98,12 @@ The transport emits no event of its own. A transport failure reaches the client 
 | 5xx | `error`, code `llm_http_5xx`, retryable | `pkg/agent/llm_client.go:82` |
 | Stream ends early twice | `error`, code `llm_incomplete_stream` | `pkg/agent/loop.go:863` |
 | Request timeout | transport error, then one retry, then `error` | `pkg/agent/llm_client.go:175` |
-| Invalid `model` value | HTTP 400 with the supported values | `pkg/plugin/plugin.go:976` |
-| Conflicting session model | HTTP 400 "Session model cannot be changed" | `pkg/plugin/plugin.go:1030` |
+| Invalid `model` value | HTTP 400 with the supported values | `pkg/plugin/plugin.go:983` |
+| Conflicting session model | HTTP 400 "Session model cannot be changed" | `pkg/plugin/plugin.go:1037` |
 ## Data and Persistence
 | Store | Key or table | TTL | Fallback | Evidence |
 |---|---|---|---|---|
-| Session model | `session.Model` | session TTL | auto selection | `pkg/plugin/plugin.go:1035` |
+| Session model | `session.Model` | session TTL | auto selection | `pkg/plugin/plugin.go:1042` |
 | Token counter | `asko11y_agent_user_tokens_total` | process lifetime | none | `pkg/plugin/metrics.go:19` |
 | Conversation history | in-memory message slice | run lifetime | none | `pkg/agent/loop.go:183` |
 ## Observability
@@ -112,13 +112,13 @@ The transport emits no event of its own. A transport failure reaches the client 
 | Span | `llm_call` | OTel tracer | `pkg/agent/llm_client.go:134` |
 | Span attribute | `llm.model`, `llm.message_count`, `llm.tool_count`, `llm.http_status` | span | `pkg/agent/llm_client.go:150` |
 | Metric | `asko11y_agent_user_tokens_total` | Prometheus scrape | `pkg/plugin/metrics.go:19` |
-| Log field | `model`, `modelSource`, `requestId`, `attempt` | plugin logger | `pkg/plugin/plugin.go:1185` |
+| Log field | `model`, `modelSource`, `requestId`, `attempt` | plugin logger | `pkg/plugin/plugin.go:1192` |
 ## Evidence Index
 - `pkg/agent/llm_client.go:335` — `parseStream` accumulation
 - `pkg/agent/llm_client.go:244` — `buildHTTPError`
 - `pkg/agent/loop.go:828` — `chatCompletionWithFallback`
 - `pkg/plugin/agent_model.go:28` — `selectAgentModelForTask`
-- `pkg/plugin/plugin.go:1093` — effective model resolution
+- `pkg/plugin/plugin.go:1100` — effective model resolution
 - `pkg/plugin/iteration_budget.go:26` — `resolveMaxIterations`
 - `pkg/agent/llm_client_test.go` — `TestLLMClient_ChatCompletion`, `TestLLMClient_ChatCompletion_FallbackToToken`, `TestLLMClient_ChatCompletion_RetriesTransientStatus`, `TestLLMClient_ChatCompletion_IncompleteStreamRetriesThenSucceeds`, `TestLLMClient_ChatCompletion_HTTPErrorIncludesSafeDiagnostics`
 - `pkg/plugin/agent_model_test.go` — `TestParseAgentModelParam`, `TestSelectAgentModelForTask`

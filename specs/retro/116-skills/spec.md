@@ -22,8 +22,8 @@ Every activation is reviewable and role-safe.
 
 | Capability | Admin | Editor | Viewer | Evidence |
 |---|---|---|---|---|
-| List skill metadata | yes | yes | yes | `pkg/plugin/plugin.go:1731` |
-| List content (`?include=content`) | yes | no | no | `pkg/plugin/plugin.go:1725` |
+| List skill metadata | yes | yes | yes | `pkg/plugin/plugin.go:1744` |
+| List content (`?include=content`) | yes | no | no | `pkg/plugin/plugin.go:1793` |
 | Activate a skill on a run | yes | yes | yes | `pkg/plugin/plugin.go:960` |
 
 ## Contract
@@ -33,7 +33,7 @@ Every activation is reviewable and role-safe.
 | Method | Path | Handler | Evidence |
 |---|---|---|---|
 | GET | `/api/skills` | `handleSkills` | `pkg/plugin/plugin.go:595` |
-| GET | `/api/prompt-defaults` | `handlePromptDefaults` | `pkg/plugin/plugin.go:1762` |
+| GET | `/api/prompt-defaults` | `handlePromptDefaults` | `pkg/plugin/plugin.go:1775` |
 
 ### SSE events
 
@@ -47,8 +47,8 @@ Every activation is reviewable and role-safe.
 |---|---|---|---|
 | `skills.entries[].content` | plugin jsonData | empty | `pkg/plugin/plugin.go:101` |
 | `skills.entries[].enabled` | plugin jsonData | `true` when absent | `pkg/skills/registry.go:95` |
-| `investigationPrompt` | plugin jsonData (legacy) | bundled default | `pkg/plugin/plugin.go:1767` |
-| `performancePrompt` | plugin jsonData (legacy) | bundled default | `pkg/plugin/plugin.go:1768` |
+| `investigationPrompt` | plugin jsonData (legacy) | bundled default | `pkg/plugin/plugin.go:1780` |
+| `performancePrompt` | plugin jsonData (legacy) | bundled default | `pkg/plugin/plugin.go:1781` |
 
 ### MCP tool names
 
@@ -123,7 +123,7 @@ Tags: `VERIFIED` (code pointer or test), `ASSUMED` (untested), `GAP` (missing).
 | Signal | Name | Where | Evidence |
 |---|---|---|---|
 | Log | `Invalid custom skill skipped` | plugin backend log | `pkg/skills/registry.go:121` |
-| Log field | `skills` (comma-joined active names) | `Agent run request` | `pkg/plugin/plugin.go:1115` |
+| Log field | `skills` (comma-joined active names) | `Agent run request` | `pkg/plugin/plugin.go:1122` |
 | Span / metric | none | — | `GAP` — no skill-specific signal |
 
 ## Evidence Index

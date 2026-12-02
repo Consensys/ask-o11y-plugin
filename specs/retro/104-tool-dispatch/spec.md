@@ -31,7 +31,7 @@ The agent path has no dedicated route. The direct MCP edge is `POST /api/mcp/cal
 ### SSE events
 | Event | Payload fields | Evidence |
 |---|---|---|
-| `tool_call_start` | `id`, `name`, `arguments` | `pkg/agent/types.go:81` |
+| `tool_call_start` | `id`, `name`, `arguments` | `pkg/agent/types.go:86` |
 | `tool_call_result` | `id`, `name`, `content`, `isError`, `errorKind` | `pkg/agent/types.go:87` |
 | `tools_activated` | `query`, `tools[]` (`name`, `description`), `evicted[]` | `pkg/agent/search_tools.go:339` |
 ### Configuration keys
@@ -51,7 +51,7 @@ The agent path has no dedicated route. The direct MCP edge is `POST /api/mcp/cal
 | `search_tools` | yes (internal) | `pkg/agent/search_tools.go:28` |
 | `load_skill` | yes (internal) | `pkg/agent/loop.go:45` |
 ## Behaviour Rules
-1. The loop lists MCP tools once per run with the user identity in context. `VERIFIED` — `pkg/agent/loop.go:156`
+1. The loop lists MCP tools once per run with the user identity in context. `VERIFIED` — `pkg/agent/loop.go:158`
 2. A listing failure logs an error and continues with an empty tool set. `VERIFIED` — `pkg/agent/loop.go:157`
 3. RBAC filters the tool list before the model sees it. `VERIFIED` — `pkg/agent/loop.go:161`
 4. Per-server selection filters the list next. `VERIFIED` — `pkg/agent/loop.go:162`
@@ -68,7 +68,7 @@ The agent path has no dedicated route. The direct MCP edge is `POST /api/mcp/cal
 15. Graphiti arguments are org-scoped before the call. `VERIFIED` — `pkg/agent/loop.go:948`
 16. The MCP call receives user id, org id, org name, and scope org id. `VERIFIED` — `pkg/agent/loop.go:987`
 17. A transport failure returns kind `transport`; other proxy failures return kind `protocol`. `VERIFIED` — `pkg/agent/loop.go:989`
-18. A tool-level error returns the extracted text with kind `tool`. `VERIFIED` — `pkg/agent/loop.go:997`
+18. A tool-level error returns the extracted text with kind `tool`. `VERIFIED` — `pkg/agent/loop.go:1000`
 19. An empty result becomes "No results returned (empty response)". `VERIFIED` — `pkg/agent/loop.go:1006`
 20. The model receives errors as a normal `tool` message with the error text. `VERIFIED` — `pkg/agent/loop.go:659`
 21. Transport failures reach the model as an explicit "UNAVAILABLE" directive, while SSE keeps the raw error. `VERIFIED` — `pkg/agent/loop.go:644`
@@ -109,7 +109,7 @@ The agent path has no dedicated route. The direct MCP edge is `POST /api/mcp/cal
 | Unknown tool name | `tool_call_result` with "Unknown tool", `isError` true | `pkg/agent/loop.go:972` |
 | Viewer calls a write tool | `tool_call_result` with "Access denied", kind `tool` | `pkg/agent/loop.go:975` |
 | Tool disabled in settings | `tool_call_result` with "disabled in MCP server settings" | `pkg/agent/loop.go:941` |
-| Invalid JSON arguments | `tool_call_result` with "Invalid tool arguments" | `pkg/agent/loop.go:983` |
+| Invalid JSON arguments | `tool_call_result` with "Invalid tool arguments" | `pkg/agent/loop.go:986` |
 | MCP transport error | raw error to the UI; directive to the model, kind `transport` | `pkg/agent/loop.go:644` |
 | MCP protocol error | `tool_call_result` with the error text, kind `protocol` | `pkg/agent/loop.go:957` |
 | `search_tools` when discovery is off | tool error "Tool discovery is not enabled for this run" | `pkg/agent/search_tools.go:350` |
