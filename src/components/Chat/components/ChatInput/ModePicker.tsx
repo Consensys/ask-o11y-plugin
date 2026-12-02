@@ -1,4 +1,5 @@
 import React from 'react';
+import type { GrafanaTheme2 } from '@grafana/data';
 import { useTheme2 } from '@grafana/ui';
 import type { ChatEffort, ChatMode } from './composerModes';
 
@@ -14,10 +15,24 @@ const EFFORTS: Array<{ id: ChatEffort; label: string; title: string }> = [
   { id: 'deep', label: 'Deep', title: 'Use the large model slot for a harder question' },
 ];
 
-function pillClass(active: boolean): string {
-  return `px-2 py-0.5 text-xs rounded-full transition-colors ${
-    active ? 'bg-secondary text-primary font-medium' : 'text-secondary hover:text-primary'
-  }`;
+/**
+ * The selected pill is filled with the primary colour, not just bold: the
+ * highlight has to be readable at a glance in both themes.
+ */
+function pillStyle(theme: GrafanaTheme2, active: boolean): React.CSSProperties {
+  return active
+    ? {
+        backgroundColor: theme.colors.primary.main,
+        borderColor: theme.colors.primary.main,
+        color: theme.colors.primary.contrastText,
+        boxShadow: theme.shadows.z1,
+        fontWeight: theme.typography.fontWeightMedium,
+      }
+    : {
+        backgroundColor: 'transparent',
+        borderColor: 'transparent',
+        color: theme.colors.text.secondary,
+      };
 }
 
 export interface ModePickerProps {
@@ -44,7 +59,8 @@ export function ModePicker({ mode, onModeChange }: ModePickerProps): React.React
           aria-checked={mode === option.id}
           title={option.title}
           onClick={() => onModeChange(option.id)}
-          className={pillClass(mode === option.id)}
+          className="px-2 py-0.5 text-xs rounded-full border transition-colors hover:brightness-110"
+          style={pillStyle(theme, mode === option.id)}
         >
           {option.label}
         </button>
@@ -77,7 +93,8 @@ export function EffortPicker({ effort, onEffortChange }: EffortPickerProps): Rea
           aria-checked={effort === option.id}
           title={option.title}
           onClick={() => onEffortChange(option.id)}
-          className={pillClass(effort === option.id)}
+          className="px-2 py-0.5 text-xs rounded-full border transition-colors hover:brightness-110"
+          style={pillStyle(theme, effort === option.id)}
         >
           {option.label}
         </button>

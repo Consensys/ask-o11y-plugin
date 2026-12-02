@@ -27,6 +27,7 @@ const mockTheme = {
     },
     primary: {
       main: '#3871dc',
+      contrastText: '#ffffff',
       transparent: 'rgba(56, 113, 220, 0.2)',
     },
     error: {
@@ -471,6 +472,17 @@ describe('composer mode, effort and context', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: 'Deep' }));
     expect(onEffortChange).toHaveBeenCalledWith('deep');
+  });
+
+  it('highlights the selected mode and effort with a filled pill', () => {
+    render(
+      <ChatInput {...baseProps} mode="investigate" effort="deep" onModeChange={jest.fn()} onEffortChange={jest.fn()} />
+    );
+
+    expect(screen.getByRole('radio', { name: 'Investigate' })).toHaveStyle({ backgroundColor: '#3871dc' });
+    expect(screen.getByRole('radio', { name: 'Deep' })).toHaveStyle({ backgroundColor: '#3871dc' });
+    expect(screen.getByRole('radio', { name: 'Chat' })).not.toHaveStyle({ backgroundColor: '#3871dc' });
+    expect(screen.getByRole('radio', { name: 'Fast' })).not.toHaveStyle({ backgroundColor: '#3871dc' });
   });
 
   it('enables send when only context is attached', () => {
