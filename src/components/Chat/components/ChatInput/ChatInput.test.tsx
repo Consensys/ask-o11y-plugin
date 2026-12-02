@@ -473,6 +473,18 @@ describe('composer mode, effort and context', () => {
     expect(onEffortChange).toHaveBeenCalledWith('deep');
   });
 
+  it('enables send when only context is attached', () => {
+    render(
+      <ChatInput
+        {...baseProps}
+        attachments={[{ id: 'datasource:prom', kind: 'datasource', label: 'Prometheus' }]}
+        onAttachmentsChange={jest.fn()}
+      />
+    );
+
+    expect(screen.getByLabelText('Send message (Enter)')).toBeEnabled();
+  });
+
   it('attaches context from the @ picker and removes it from the chip', async () => {
     const onAttachmentsChange = jest.fn();
     const { rerender } = render(

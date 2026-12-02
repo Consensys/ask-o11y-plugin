@@ -493,7 +493,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                 {/* Enter/Send button */}
                 <button
                   onClick={handleSendClick}
-                  disabled={!currentInput.trim() || !!validationError}
+                  disabled={(!currentInput.trim() && attachments.length === 0) || !!validationError}
                   className={cx(
                     'p-2 rounded-md transition-colors disabled:opacity-30 disabled:cursor-not-allowed',
                     styles.hoverButton

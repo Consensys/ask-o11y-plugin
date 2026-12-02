@@ -109,3 +109,49 @@ export function contextSummary(context: WorkspaceContext): string[] {
 
   return chips;
 }
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+function stringField(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+/**
+ * Grafana passes a `TimeRange` whose `from`/`to` are DateTime objects and whose
+ * relative values live on `raw`. Prefer the raw form so the payload stays small
+ * and readable ("now-6h", not an absolute instant).
+ */
+export function timeRangeFrom(value: unknown): { from: string; to: string } | undefined {
+  const range = asRecord(value);
+  const raw = asRecord(range.raw);
+  const from = stringField(raw.from) ?? stringField(range.from);
+  const to = stringField(raw.to) ?? stringField(range.to);
+  return from && to ? { from, to } : undefined;
+}
+
+/** The payload for the dashboard panel menu extension point. */
+export function panelContextFrom(context: unknown): WorkspaceContext {
+  const raw = asRecord(context);
+  const dashboard = asRecord(raw.dashboard);
+
+  return {
+    source: 'panel',
+    dashboardUid: stringField(dashboard.uid),
+    panelId: typeof raw.id === 'number' ? raw.id : undefined,
+    title: stringField(raw.title),
+    timeRange: timeRangeFrom(raw.timeRange),
+    queries: Array.isArray(raw.targets) ? raw.targets : undefined,
+  };
+}
+
+/** The payload for the Explore toolbar extension point. */
+export function exploreContextFrom(context: unknown): WorkspaceContext {
+  const raw = asRecord(context);
+  return {
+    source: 'explore',
+    timeRange: timeRangeFrom(raw.range),
+    queries: Array.isArray(raw.queries) ? raw.queries : undefined,
+  };
+}

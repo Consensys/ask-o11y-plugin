@@ -336,7 +336,12 @@ function ChatComponent({
       page={
         <SidePanel
           isOpen
-          onClose={handleSidePanelClose}
+          onClose={() => {
+            // Closing the embedded page collapses the workspace pane; the chat
+            // takes the width back.
+            handleSidePanelClose();
+            setIsPaneOpen(false);
+          }}
           pageRefs={visiblePageRefs}
           onRemoveTab={handleRemoveTab}
           embedded

@@ -381,3 +381,44 @@ describe('useChat deep-link and retry skills', () => {
     );
   });
 });
+
+describe('useChat queued messages', () => {
+  const runAgentDetachedMock = runAgentDetached as jest.MockedFunction<typeof runAgentDetached>;
+  const reconnectToAgentRunMock = reconnectToAgentRun as jest.MockedFunction<typeof reconnectToAgentRun>;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    runAgentDetachedMock.mockResolvedValue({ runId: 'run-q1', sessionId: 'sess-q1', status: 'running' });
+  });
+
+  it('keeps the composer mode skill on a message queued during a run', async () => {
+    let finishFirstRun: (() => void) | undefined;
+    reconnectToAgentRunMock.mockImplementationOnce(
+      () => new Promise<void>((resolve) => {
+        finishFirstRun = resolve;
+      })
+    );
+    reconnectToAgentRunMock.mockImplementation(async () => {});
+
+    const { result } = renderHook(() =>
+      useChat({}, null, jest.fn(), undefined, false, undefined, undefined, 'base', undefined, [])
+    );
+
+    await act(async () => {
+      void result.current.sendMessage('first question');
+    });
+
+    await act(async () => {
+      await result.current.sendMessage('second question', 'building-dashboards');
+    });
+    expect(result.current.messageQueue).toHaveLength(1);
+
+    await act(async () => {
+      finishFirstRun?.();
+    });
+
+    expect(runAgentDetachedMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ message: 'second question', skills: ['building-dashboards'] })
+    );
+  });
+});
