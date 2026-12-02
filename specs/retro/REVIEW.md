@@ -112,7 +112,7 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 - **ASSUMED** 6. A message sent while generating is queued, then sent after completion. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:553`
 
-- **ASSUMED** 7. The queue is cleared when the session changes. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:781`
+- **ASSUMED** 7. The queue is cleared when the session changes. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:807`
 
 - **ASSUMED** 11. Skill precedence is slash command, then explicit skill, then the `?skill=` deep link. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:551`
 
@@ -156,7 +156,7 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 - **ASSUMED** 36. `chatPanelPosition` `right` makes the Grafana page the primary pane at 0.4. `ASSUMED` — `src/components/Chat/hooks/useChatScene.ts:26`
 
-- **ASSUMED** 37. Scene state changes are pushed into the live scene objects. `ASSUMED` — `src/components/Chat/hooks/useChatScene.ts:103`
+- **ASSUMED** 37. Scene state changes are pushed into the live scene objects. `ASSUMED` — `src/components/Chat/hooks/useChatScene.ts:50`
 
 - **ASSUMED** 39. Tempo traces come from the datasource proxy with `limit` 20 and `spss` 3. `ASSUMED` — `src/components/Chat/components/TracesRenderer/TracesRenderer.tsx:106`
 
@@ -204,7 +204,7 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 - **ASSUMED** 27. Writing the session id uses `replaceState`, so it adds no history entry. `ASSUMED` — `src/hooks/useSessionUrl.ts:58`
 
-- **ASSUMED** 28. Home shows a spinner until URL validation finishes. `ASSUMED` — `src/pages/Home.tsx:37`
+- **ASSUMED** 28. Home shows a spinner until URL validation finishes. `ASSUMED` — `src/pages/Home.tsx:48`
 
 - **ASSUMED** 29. Create share posts `sessionId` and `sessionData` to `/api/sessions/share`. `ASSUMED` — `src/services/sessionShare.ts:58`
 

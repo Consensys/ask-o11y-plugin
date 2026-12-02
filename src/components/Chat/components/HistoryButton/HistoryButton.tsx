@@ -1,6 +1,6 @@
 import React from 'react';
 import { useStyles2, useTheme2 } from '@grafana/ui';
-import { cx } from '@emotion/css';
+import { css, cx } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
 import { getHoverButtonStyle } from '../../../../theme';
 
@@ -34,11 +34,17 @@ export function HistoryButton({ onClick, sessionCount }: HistoryButtonProps): Re
         <circle cx="12" cy="12" r="10" />
         <polyline points="12 6 12 12 16 14" />
       </svg>
-      <span>View chat history ({sessionCount})</span>
+      <span className={styles.label}>View chat history ({sessionCount})</span>
     </button>
   );
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
   hoverButton: getHoverButtonStyle(theme),
+  // Narrow viewports keep the icon only: the label wraps the composer row.
+  label: css`
+    ${theme.breakpoints.down('md')} {
+      display: none;
+    }
+  `,
 });

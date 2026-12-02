@@ -6,6 +6,7 @@ import {
   deleteSession as deleteBackendSession,
   deleteAllSessions as deleteAllBackendSessions,
   setCurrentSessionId,
+  updateSession,
   type SessionMetadata,
 } from '../../../services/backendSessionClient';
 
@@ -20,6 +21,9 @@ export interface UseSessionManagerReturn {
   deleteSession: (sessionId: string) => Promise<void>;
   deleteAllSessions: () => Promise<void>;
   refreshSessions: () => Promise<SessionMetadata[]>;
+  pinSession: (sessionId: string, pinned: boolean) => Promise<void>;
+  renameSession: (sessionId: string, title: string) => Promise<void>;
+  archiveSession: (sessionId: string, archived: boolean) => Promise<void>;
 }
 
 export function useSessionManager(
@@ -169,6 +173,24 @@ export function useSessionManager(
     }
   }, [createNewSession, refreshSessions]);
 
+  const patchSession = useCallback(
+    async (sessionId: string, patch: { pinned?: boolean; archived?: boolean; title?: string }) => {
+      await updateSession(sessionId, patch);
+      setSessions((prev) => prev.map((s) => (s.id === sessionId ? { ...s, ...patch } : s)));
+    },
+    []
+  );
+
+  const pinSession = useCallback((sessionId: string, pinned: boolean) => patchSession(sessionId, { pinned }), [patchSession]);
+  const renameSession = useCallback(
+    (sessionId: string, title: string) => patchSession(sessionId, { title }),
+    [patchSession]
+  );
+  const archiveSession = useCallback(
+    (sessionId: string, archived: boolean) => patchSession(sessionId, { archived }),
+    [patchSession]
+  );
+
   return {
     currentSessionId,
     sessions,
@@ -178,5 +200,8 @@ export function useSessionManager(
     deleteSession: deleteSessionFn,
     deleteAllSessions: deleteAllSessionsFn,
     refreshSessions,
+    pinSession,
+    renameSession,
+    archiveSession,
   };
 }

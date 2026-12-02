@@ -37,6 +37,8 @@ type redisSession struct {
 	MessageCount     int              `json:"messageCount"`
 	ActiveRunID      string           `json:"activeRunId,omitempty"`
 	Model            string           `json:"model,omitempty"`
+	Pinned           bool             `json:"pinned,omitempty"`
+	Archived         bool             `json:"archived,omitempty"`
 	UserID           int64            `json:"userId"`
 	OrgID            int64            `json:"orgId"`
 	ConversationType string           `json:"conversationType,omitempty"`
@@ -48,6 +50,7 @@ func toRedis(s *ChatSession) *redisSession {
 		ID: s.ID, Title: s.Title, Messages: s.Messages,
 		Summary: s.Summary, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 		MessageCount: s.MessageCount, ActiveRunID: s.ActiveRunID, Model: s.Model,
+		Pinned: s.Pinned, Archived: s.Archived,
 		UserID: s.UserID, OrgID: s.OrgID,
 		ConversationType: s.ConversationType, Workflow: s.Workflow,
 	}
@@ -58,6 +61,7 @@ func fromRedis(rs *redisSession) *ChatSession {
 		ID: rs.ID, Title: rs.Title, Messages: rs.Messages,
 		Summary: rs.Summary, CreatedAt: rs.CreatedAt, UpdatedAt: rs.UpdatedAt,
 		MessageCount: rs.MessageCount, ActiveRunID: rs.ActiveRunID, Model: rs.Model,
+		Pinned: rs.Pinned, Archived: rs.Archived,
 		UserID: rs.UserID, OrgID: rs.OrgID,
 		ConversationType: rs.ConversationType, Workflow: rs.Workflow,
 	}
@@ -326,6 +330,8 @@ func (s *RedisSessionStore) ListSessions(userID, orgID int64) ([]SessionMetadata
 			UpdatedAt: rs.UpdatedAt, MessageCount: rs.MessageCount,
 			ActiveRunID: rs.ActiveRunID,
 			Model:       rs.Model,
+			Pinned:      rs.Pinned,
+			Archived:    rs.Archived,
 		})
 	}
 
@@ -350,6 +356,12 @@ func (s *RedisSessionStore) UpdateSession(sessionID string, userID, orgID int64,
 		}
 		if update.Model != nil {
 			session.Model = *update.Model
+		}
+		if update.Pinned != nil {
+			session.Pinned = *update.Pinned
+		}
+		if update.Archived != nil {
+			session.Archived = *update.Archived
 		}
 		if update.ConversationType != nil {
 			session.ConversationType = *update.ConversationType

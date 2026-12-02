@@ -1,9 +1,12 @@
 package plugin
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
+	"consensys-asko11y-app/pkg/agent"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 )
 
@@ -352,5 +355,102 @@ func TestSessionStore_DeleteClearsCurrentSession(t *testing.T) {
 	id, _ := store.GetCurrentSessionID(1, 1)
 	if id != "" {
 		t.Fatalf("expected empty current session after deleting it, got %q", id)
+	}
+}
+
+func TestSessionStore_PinAndArchive(t *testing.T) {
+	store := newTestSessionStore()
+
+	session, _ := store.CreateSession(1, 1, "pinned later", []SessionMessage{{Role: "user", Content: "hello"}})
+
+	pinned := true
+	if err := store.UpdateSession(session.ID, 1, 1, SessionUpdate{Pinned: &pinned}); err != nil {
+		t.Fatalf("pin failed: %v", err)
+	}
+	got, _ := store.GetSession(session.ID, 1, 1)
+	if !got.Pinned {
+		t.Fatal("pinned flag was not persisted")
+	}
+	if got.Archived {
+		t.Fatal("archive flag changed when only pin was set")
+	}
+
+	archived := true
+	if err := store.UpdateSession(session.ID, 1, 1, SessionUpdate{Archived: &archived}); err != nil {
+		t.Fatalf("archive failed: %v", err)
+	}
+	listed, _ := store.ListSessions(1, 1)
+	if len(listed) != 1 || !listed[0].Archived || !listed[0].Pinned {
+		t.Fatalf("listed metadata = %+v, want pinned and archived", listed)
+	}
+
+	unpinned := false
+	_ = store.UpdateSession(session.ID, 1, 1, SessionUpdate{Pinned: &unpinned})
+	got, _ = store.GetSession(session.ID, 1, 1)
+	if got.Pinned {
+		t.Fatal("unpin failed")
+	}
+	if !got.Archived {
+		t.Fatal("a nil Archived must leave the archive flag unchanged")
+	}
+}
+
+func TestSessionStore_KeepsEvidenceAndFinalReport(t *testing.T) {
+	store := newTestSessionStore()
+
+	session, _ := store.CreateSession(1, 1, "rich messages", []SessionMessage{{Role: "user", Content: "investigate"}})
+
+	messages := []SessionMessage{
+		{Role: "user", Content: "investigate"},
+		{
+			Role:        "assistant",
+			Content:     "the pool is saturated",
+			Evidence:    json.RawMessage(`[{"id":"e1","title":"p95 latency","summary":"rose to 1.9s"}]`),
+			FinalReport: json.RawMessage(`{"verdict":"pool saturation","summary":"the pool is saturated"}`),
+			Skills:      json.RawMessage(`[{"name":"investigating-alerts"}]`),
+		},
+	}
+
+	if err := store.UpdateSession(session.ID, 1, 1, SessionUpdate{Messages: messages}); err != nil {
+		t.Fatalf("update failed: %v", err)
+	}
+
+	got, err := store.GetSession(session.ID, 1, 1)
+	if err != nil {
+		t.Fatalf("get failed: %v", err)
+	}
+	if len(got.Messages) != 2 {
+		t.Fatalf("messages = %d, want 2", len(got.Messages))
+	}
+
+	assistant := got.Messages[1]
+	if len(assistant.Evidence) == 0 || !strings.Contains(string(assistant.Evidence), "p95 latency") {
+		t.Fatalf("evidence not persisted: %s", assistant.Evidence)
+	}
+	if len(assistant.FinalReport) == 0 || !strings.Contains(string(assistant.FinalReport), "pool saturation") {
+		t.Fatalf("final report not persisted: %s", assistant.FinalReport)
+	}
+	if len(assistant.Skills) == 0 || !strings.Contains(string(assistant.Skills), "investigating-alerts") {
+		t.Fatalf("skills not persisted: %s", assistant.Skills)
+	}
+}
+
+func TestReconstructAssistantMessageKeepsEvidenceAndReport(t *testing.T) {
+	events := []agent.SSEEvent{
+		{Type: "evidence", Data: agent.EvidenceEvent{ID: "e1", Title: "p95 latency", Summary: "rose to 1.9s"}},
+		{Type: "content", Data: agent.ContentEvent{Content: "the pool is saturated"}},
+		{Type: "final_report", Data: agent.FinalReportEvent{Verdict: "pool saturation", Summary: "the pool is saturated", Confidence: "high"}},
+	}
+
+	msg := reconstructAssistantMessage(events)
+
+	if !strings.Contains(string(msg.Evidence), "p95 latency") {
+		t.Fatalf("evidence not captured: %s", msg.Evidence)
+	}
+	if !strings.Contains(string(msg.FinalReport), "pool saturation") {
+		t.Fatalf("final report not captured: %s", msg.FinalReport)
+	}
+	if !strings.Contains(string(msg.FinalReport), `"confidence":"high"`) {
+		t.Fatalf("report fields lost: %s", msg.FinalReport)
 	}
 }

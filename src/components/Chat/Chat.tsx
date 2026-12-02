@@ -7,7 +7,6 @@ import { useEmbeddingAllowed } from './hooks/useEmbeddingAllowed';
 import { useChatScene } from './hooks/useChatScene';
 import { useSidePanelState } from './hooks/useSidePanelState';
 import { ChatInterfaceState } from './scenes/ChatInterfaceScene';
-import { GrafanaPageState } from './scenes/GrafanaPageScene';
 import {
   SessionSidebar,
   NewChatButton,
@@ -16,6 +15,12 @@ import {
   ModelSelector,
   McpConnectionsButton,
 } from './components';
+import { SidePanel } from './components/SidePanel/SidePanel';
+import { useNarrowWorkspace, WorkspaceLayout } from './components/Workspace/WorkspaceLayout';
+import { WorkspacePane, WorkspacePaneTab } from './components/Workspace/WorkspacePane';
+import { EvidencePanel } from './components/Evidence/EvidencePanel';
+import { buildRunOverrides, ChatEffort, ChatMode, composeRunMessage } from './components/ChatInput/composerModes';
+import type { ContextAttachment } from './components/ChatInput/contextSources';
 import { ChatInputRef } from './components/ChatInput/ChatInput';
 import { ChatErrorBoundary } from '../ErrorBoundary';
 import type { SessionMetadata } from './hooks/useSessionManager';
@@ -39,6 +44,8 @@ interface ChatProps {
   initialSkill?: string;
   sessionIdFromUrl: string | null;
   onSessionIdChange: (sessionId: string | null) => void;
+  /** Context attached by a Grafana handoff, added to the first message sent. */
+  contextPrefix?: string;
 }
 
 function ChatComponent({
@@ -50,12 +57,31 @@ function ChatComponent({
   initialSkill,
   sessionIdFromUrl,
   onSessionIdChange,
+  contextPrefix,
 }: ChatProps): React.ReactElement | null {
   const theme = useTheme2();
   const allowEmbedding = useEmbeddingAllowed();
   const [modelOptions, setModelOptions] = useState<LLMModelOption[]>([]);
   const [selectedModel, setSelectedModel] = useState<LLMModelSelection>('auto');
   const [skillCommands, setSkillCommands] = useState<SkillCommand[]>([]);
+  const [mode, setMode] = useState<ChatMode>('chat');
+  const [effort, setEffort] = useState<ChatEffort>('fast');
+  const [attachments, setAttachments] = useState<ContextAttachment[]>([]);
+  const [pendingContextPrefix, setPendingContextPrefix] = useState<string | undefined>(contextPrefix);
+  const narrow = useNarrowWorkspace();
+
+  useEffect(() => {
+    setPendingContextPrefix(contextPrefix);
+  }, [contextPrefix]);
+
+  // Below 768px the rail and the pane are drawers closed over the chat: a
+  // window that narrows must not leave a full-screen empty drawer open.
+  useEffect(() => {
+    if (narrow) {
+      setIsPaneOpen(false);
+      setIsHistoryOpen(false);
+    }
+  }, [narrow]);
 
   const kioskModeEnabled = pluginSettings?.kioskModeEnabled ?? true;
   const chatPanelPosition = pluginSettings?.chatPanelPosition || 'right';
@@ -91,6 +117,8 @@ function ChatComponent({
 
   const skillNames = useMemo(() => skillCommands.map((command) => command.name), [skillCommands]);
 
+  const runOverrides = buildRunOverrides({ mode, effort, selectedModel });
+
   const {
     chatHistory,
     currentInput,
@@ -99,7 +127,6 @@ function ChatComponent({
     setCurrentInput,
     sendMessage,
     retryLastMessage,
-    handleKeyPress,
     clearChat,
     sessionManager,
     bottomSpacerRef,
@@ -115,7 +142,7 @@ function ChatComponent({
     readOnly,
     initialMessage,
     initialMessageType,
-    selectedModel,
+    runOverrides.model,
     initialSkill,
     skillNames
   );
@@ -124,6 +151,8 @@ function ChatComponent({
   // Docked history panel is shown by default in the interactive chat so past
   // conversations are discoverable; hidden in read-only/shared views.
   const [isHistoryOpen, setIsHistoryOpen] = useState(!readOnly);
+  const [isPaneOpen, setIsPaneOpen] = useState(false);
+  const [paneTab, setPaneTab] = useState<WorkspacePaneTab>('evidence');
 
   const {
     visiblePageRefs,
@@ -152,6 +181,28 @@ function ChatComponent({
       }, 100);
     },
     [setCurrentInput]
+  );
+
+  // The composer contributes the mode's skill and the attachment labels to the
+  // run. A slash command in the text still wins inside useChat.
+  const sendWithComposer = useCallback(() => {
+    const text = composeRunMessage({ input: currentInput, attachments, contextPrefix: pendingContextPrefix });
+    if (text === null) {
+      return;
+    }
+    setAttachments([]);
+    setPendingContextPrefix(undefined);
+    void sendMessage(text, runOverrides.skill);
+  }, [attachments, currentInput, pendingContextPrefix, runOverrides.skill, sendMessage]);
+
+  const handleComposerKeyPress = useCallback(
+    (event: React.KeyboardEvent) => {
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        sendWithComposer();
+      }
+    },
+    [sendWithComposer]
   );
 
   const currentSession = sessionManager.sessions.find((s: SessionMetadata) => s.id === sessionManager.currentSessionId);
@@ -188,8 +239,8 @@ function ChatComponent({
       currentSessionTitle,
       currentModelLabel,
       setCurrentInput,
-      sendMessage,
-      handleKeyPress,
+      sendMessage: sendWithComposer,
+      handleKeyPress: handleComposerKeyPress,
       chatContainerRef,
       chatInputRef,
       bottomSpacerRef,
@@ -211,6 +262,13 @@ function ChatComponent({
       readOnly,
       skillCommands,
       onSuggestionClick: handleSuggestionClick,
+      onFollowUpPick: (text: string) => handleSuggestionClick(text),
+      mode,
+      onModeChange: setMode,
+      effort,
+      onEffortChange: setEffort,
+      attachments,
+      onAttachmentsChange: setAttachments,
       queuedMessageCount: messageQueue.length,
       onStopGeneration: stopGeneration,
       onResolveApproval: resolveApproval,
@@ -224,8 +282,8 @@ function ChatComponent({
       currentModelLabel,
       sessionManager.sessions.length,
       setCurrentInput,
-      sendMessage,
-      handleKeyPress,
+      sendWithComposer,
+      handleComposerKeyPress,
       chatContainerRef,
       chatInputRef,
       bottomSpacerRef,
@@ -238,58 +296,94 @@ function ChatComponent({
       readOnly,
       handleSuggestionClick,
       messageQueue.length,
+      mode,
+      effort,
+      attachments,
       stopGeneration,
       resolveApproval,
       retryLastMessage,
     ]
   );
 
-  const grafanaPageState: GrafanaPageState = useMemo(
-    () => ({
-      pageRefs: visiblePageRefs,
-      activeTabIndex: 0,
-      kioskModeEnabled,
-      onRemoveTab: handleRemoveTab,
-      onClose: handleSidePanelClose,
-    }),
-    [visiblePageRefs, handleRemoveTab, kioskModeEnabled, handleSidePanelClose]
-  );
+  const { scene: chatScene, error: chatSceneError } = useChatScene(chatInterfaceState);
 
-  const { scene: chatScene, error: chatSceneError } = useChatScene(
-    showSidePanel,
-    chatInterfaceState,
-    grafanaPageState,
-    chatPanelPosition
+  // A detected Grafana page opens the pane on its Page tab; the evidence tab
+  // stays one click away and keeps its selection.
+  useEffect(() => {
+    if (showSidePanel) {
+      setIsPaneOpen(true);
+      setPaneTab('page');
+    }
+  }, [showSidePanel]);
+
+  const chatColumn = chatScene ? <chatScene.Component model={chatScene} /> : null;
+
+  const lastAssistantMessage = [...chatHistory].reverse().find((message) => message.role === 'assistant');
+  const hasReport = Boolean(lastAssistantMessage?.finalReport);
+
+  // A finished report is the signal that the canvas has something to show.
+  useEffect(() => {
+    if (hasReport) {
+      setIsPaneOpen(true);
+    }
+  }, [hasReport]);
+
+  const pane = (
+    <WorkspacePane
+      activeTab={paneTab}
+      onTabChange={setPaneTab}
+      evidence={<EvidencePanel messages={chatHistory} />}
+      page={
+        <SidePanel
+          isOpen
+          onClose={() => {
+            // Closing the embedded page collapses the workspace pane; the chat
+            // takes the width back.
+            handleSidePanelClose();
+            setIsPaneOpen(false);
+          }}
+          pageRefs={visiblePageRefs}
+          onRemoveTab={handleRemoveTab}
+          embedded
+          kioskModeEnabled={kioskModeEnabled}
+        />
+      }
+    />
   );
 
   return (
     <div
       ref={containerRef}
-      className="w-full h-full flex"
+      className="w-full h-full"
       role="main"
       aria-label="Chat interface"
       style={{
         backgroundColor: theme.colors.background.canvas,
       }}
     >
-      <SessionSidebar
-        sessionManager={sessionManager}
-        currentSessionId={sessionManager.currentSessionId}
-        isOpen={isHistoryOpen}
-        onClose={() => setIsHistoryOpen(false)}
-        docked={!readOnly}
-      />
-
-      {chatSceneError && (
+      {chatSceneError ? (
         <Alert severity="error" title="Chat failed to load" className="m-4">
           {chatSceneError}
         </Alert>
-      )}
-
-      {chatScene && (
-        <div data-plugin-split-layout style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          <chatScene.Component model={chatScene} />
-        </div>
+      ) : (
+        <WorkspaceLayout
+          railOpen={isHistoryOpen}
+          paneOpen={isPaneOpen}
+          onToggleRail={() => setIsHistoryOpen((open) => !open)}
+          onTogglePane={() => setIsPaneOpen((open) => !open)}
+          paneSide={chatPanelPosition}
+          rail={
+            <SessionSidebar
+              sessionManager={sessionManager}
+              currentSessionId={sessionManager.currentSessionId}
+              isOpen={isHistoryOpen}
+              onClose={() => setIsHistoryOpen(false)}
+              docked={!readOnly}
+            />
+          }
+          chat={chatColumn}
+          pane={pane}
+        />
       )}
     </div>
   );

@@ -3,7 +3,8 @@ import { css } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
 import { Alert, Button, Icon, useStyles2, useTheme2 } from '@grafana/ui';
 import { testIds } from '../../../testIds';
-import { ToolCallsSection } from '../ToolCallsSection/ToolCallsSection';
+import { StepChips } from './StepChips';
+import { FollowUpChips } from './FollowUpChips';
 import { FinalReportCard } from '../FinalReportCard/FinalReportCard';
 import { GraphRenderer } from '../GraphRenderer/GraphRenderer';
 import { LogsRenderer } from '../LogsRenderer/LogsRenderer';
@@ -22,6 +23,8 @@ interface ChatMessageProps {
     approvalScope?: 'once' | 'always'
   ) => Promise<void>;
   onRetry?: () => void;
+  /** Fill the composer with a follow-up suggestion; does not send it. */
+  onFollowUpPick?: (text: string) => void;
 }
 
 function buildTimeRange(query: ContentSection['query']): { from: string; to: string } | undefined {
@@ -193,6 +196,7 @@ const ChatMessageComponent: React.FC<ChatMessageProps> = ({
   isLastMessage = false,
   onResolveApproval,
   onRetry,
+  onFollowUpPick,
 }) => {
   const theme = useTheme2();
   const skillChipStyles = useStyles2(getSkillChipStyles);
@@ -258,11 +262,7 @@ const ChatMessageComponent: React.FC<ChatMessageProps> = ({
             ))}
           </div>
         )}
-        {message.toolCalls && message.toolCalls.length > 0 && (
-          <div className="mb-4">
-            <ToolCallsSection toolCalls={message.toolCalls} />
-          </div>
-        )}
+        {message.toolCalls && message.toolCalls.length > 0 && <StepChips calls={message.toolCalls} />}
 
         <AgentTraceSummary message={message} onResolveApproval={onResolveApproval} />
 
@@ -310,6 +310,10 @@ const ChatMessageComponent: React.FC<ChatMessageProps> = ({
           <div className="text-sm leading-relaxed whitespace-normal break-words text-primary">
             <ChatMarkdown content={message.content} />
           </div>
+        )}
+
+        {onFollowUpPick && message.finalReport?.nextSteps && (
+          <FollowUpChips suggestions={message.finalReport.nextSteps} onPick={onFollowUpPick} />
         )}
 
         {message.error && (

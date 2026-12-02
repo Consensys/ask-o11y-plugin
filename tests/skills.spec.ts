@@ -142,7 +142,8 @@ test.describe('Skills in chat', () => {
     const chip = page.locator('[data-testid="data-testid chat-skill-chip-writing-promql-and-logql"]');
     await expect(chip).toBeVisible({ timeout: 15000 });
 
-    // ...and the tool execution entry shows the friendly skill name.
+    // ...and the raw tool log shows the friendly skill name.
+    await page.getByRole('button', { name: 'Show raw' }).click();
     await page.getByRole('button', { name: /Tool Execution/ }).click();
     await expect(page.locator('[data-testid="chat-load-skill-writing-promql-and-logql"]')).toBeVisible();
     await expect(page.locator('[data-testid="chat-load-skill-writing-promql-and-logql"]')).toContainText(

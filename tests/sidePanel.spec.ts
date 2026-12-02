@@ -48,153 +48,53 @@ test.describe('Side Panel', () => {
     });
   });
 
-  test('should expand chat to full width when side panel closes (chat on right)', async ({ page }) => {
+  test('should expand the chat to full width when the workspace pane closes', async ({ page }) => {
     test.setTimeout(90000);
-    await test.step('Send message that opens side panel', async () => {
+    let chatWidthBeforeCollapse = 0;
+    await test.step('Send message so the workspace has content', async () => {
       const chatInput = page.getByLabel('Chat input');
       const sendButton = page.getByLabel('Send message (Enter)');
 
       await chatInput.fill('list your datasources');
       await sendButton.click();
 
-      // Wait for assistant response to appear
       const assistantMessage = page.locator('[aria-label="Assistant message"]').first();
       await expect(assistantMessage).toBeVisible({ timeout: 60000 });
 
-      // Wait for streaming to complete (when "Stop generating" button disappears)
       const stopButton = page.getByRole('button', { name: 'Stop generating' });
       await expect(stopButton).toBeHidden({ timeout: 60000 });
     });
 
-    await test.step('Wait for side panel to potentially open', async () => {
-      // Wait a bit for the panel to open if it will
-      await page.waitForTimeout(2000);
-
-      // Check if panel is visible
-      const sidePanel = page.locator('[role="complementary"][aria-label="Grafana page preview"]');
-      const isPanelVisible = await sidePanel.isVisible().catch(() => false);
-
-      // If panel didn't open naturally, we'll simulate it for CSS testing
-      if (!isPanelVisible) {
-        // Inject a test iframe to simulate panel opening
-        await page.evaluate(() => {
-          const mainContent = document.querySelector('[data-plugin-split-layout]');
-          if (mainContent) {
-            // Find the SplitLayout container
-            const containers = Array.from(mainContent.querySelectorAll('div'));
-            for (const container of containers) {
-              const children = Array.from(container.children);
-              // Look for a container with 3 children (pane, separator, pane)
-              if (children.length === 3) {
-                const firstPane = children[0] as HTMLElement;
-                const secondPane = children[2] as HTMLElement;
-
-                // Check if one of the panes has display: none
-                const firstHidden = firstPane.querySelector('div[style*="display: none"]');
-                const secondHidden = secondPane.querySelector('div[style*="display: none"]');
-
-                if (firstHidden || secondHidden) {
-                  // Remove the hidden div to simulate panel opening
-                  if (firstHidden) {
-                    firstHidden.remove();
-                    firstPane.innerHTML = '<div style="min-height: 400px; background: rgba(0,0,0,0.1);">Test Panel</div>';
-                  }
-                  if (secondHidden) {
-                    secondHidden.remove();
-                    secondPane.innerHTML = '<div style="min-height: 400px; background: rgba(0,0,0,0.1);">Test Panel</div>';
-                  }
-                  break;
-                }
-              }
-            }
-          }
-        });
-        await page.waitForTimeout(500);
+    await test.step('Open the workspace pane', async () => {
+      const pane = page.locator('[data-plugin-workspace-pane]');
+      // A run that ends with a final report opens the pane on its own.
+      if (!(await pane.isVisible().catch(() => false))) {
+        await page.getByRole('button', { name: 'Open workspace pane' }).click();
       }
+      await expect(pane).toBeVisible();
+
+      const chatWidthWithPane = await page.evaluate(() => {
+        const chat = document.querySelector('[data-testid="workspace-chat"]');
+        return chat ? chat.getBoundingClientRect().width : 0;
+      });
+      // The rail stays docked, so the chat owns the rest of the workspace, not
+      // the whole viewport.
+      expect(chatWidthWithPane).toBeGreaterThan(0);
+      chatWidthBeforeCollapse = chatWidthWithPane;
     });
 
-    await test.step('Close side panel and verify CSS expansion', async () => {
-      // Try to find and click the close button
-      const closeButton = page.getByRole('button', { name: 'Close panel' });
-      const hasCloseButton = await closeButton.isVisible().catch(() => false);
+    await test.step('Collapse the pane and verify the chat expands', async () => {
+      await page.getByRole('button', { name: 'Collapse workspace pane' }).click();
 
-      if (hasCloseButton) {
-        await closeButton.click();
-        await page.waitForTimeout(500);
-      } else {
-        // Simulate panel closing by injecting the hidden div
-        await page.evaluate(() => {
-          const mainContent = document.querySelector('[data-plugin-split-layout]');
-          if (mainContent) {
-            const containers = Array.from(mainContent.querySelectorAll('div'));
-            for (const container of containers) {
-              const children = Array.from(container.children);
-              if (children.length === 3) {
-                const firstPane = children[0] as HTMLElement;
-                // Inject hidden div to simulate closed panel
-                firstPane.innerHTML = '<div style="display: none"></div>';
-                break;
-              }
-            }
-          }
-        });
-        await page.waitForTimeout(500);
-      }
+      // The pane stays mounted when collapsed so the canvas keeps its state.
+      const pane = page.locator('[data-plugin-workspace-pane]');
+      await expect(pane).toBeHidden();
 
-      // Verify CSS behavior:
-      // 1. The pane with hidden content should have width: 0
-      // 2. The separator should be hidden
-      // 3. The visible pane should expand (flex: 1 1 auto, max-width: 100%)
-      const cssCheck = await page.evaluate(() => {
-        const mainContent = document.querySelector('[data-plugin-split-layout]');
-        if (!mainContent) return { success: false, reason: 'No main content' };
-
-        const containers = Array.from(mainContent.querySelectorAll('div'));
-        for (const container of containers) {
-          const children = Array.from(container.children);
-          if (children.length === 3) {
-            const firstPane = children[0] as HTMLElement;
-            const separator = children[1] as HTMLElement;
-            const lastPane = children[2] as HTMLElement;
-
-            // Check if one pane has hidden content
-            const firstHidden = firstPane.querySelector('div[style*="display: none"]');
-            const lastHidden = lastPane.querySelector('div[style*="display: none"]');
-
-            if (firstHidden || lastHidden) {
-              const hiddenPane = firstHidden ? firstPane : lastPane;
-              const visiblePane = firstHidden ? lastPane : firstPane;
-
-              const hiddenStyles = window.getComputedStyle(hiddenPane);
-              const separatorStyles = window.getComputedStyle(separator);
-              const visibleStyles = window.getComputedStyle(visiblePane);
-
-              return {
-                success: true,
-                hiddenWidth: hiddenStyles.width,
-                separatorDisplay: separatorStyles.display,
-                visibleFlex: visibleStyles.flex,
-                visibleMaxWidth: visibleStyles.maxWidth,
-              };
-            }
-          }
-        }
-        return { success: false, reason: 'No hidden panel found' };
+      const chatWidth = await page.evaluate(() => {
+        const chat = document.querySelector('[data-testid="workspace-chat"]');
+        return chat ? chat.getBoundingClientRect().width : 0;
       });
-
-      // Assert CSS properties
-      expect(cssCheck.success).toBe(true);
-      if (cssCheck.success) {
-        // Hidden pane should have width: 0
-        expect(cssCheck.hiddenWidth).toBe('0px');
-        // Separator should be hidden
-        expect(cssCheck.separatorDisplay).toBe('none');
-        // Visible pane should expand - check that max-width is 100% or a very large value
-        const maxWidthIsExpanded = cssCheck.visibleMaxWidth === '100%' ||
-                                  cssCheck.visibleMaxWidth === 'none' ||
-                                  parseInt(cssCheck.visibleMaxWidth!) > 10000;
-        expect(maxWidthIsExpanded).toBe(true);
-      }
+      expect(chatWidth).toBeGreaterThan(chatWidthBeforeCollapse);
     });
   });
 

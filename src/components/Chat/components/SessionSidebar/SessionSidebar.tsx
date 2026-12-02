@@ -6,6 +6,7 @@ import { sessionShareService, CreateShareResponse } from '../../../../services/s
 import { getSession, getSessionStats, SessionStats } from '../../../../services/backendSessionClient';
 import { ConfirmModal, Icon, useTheme2, Alert } from '@grafana/ui';
 import { testIds } from '../../../testIds';
+import { groupSessions } from './sessionGroups';
 
 interface SessionSidebarProps {
   sessionManager: UseSessionManagerReturn;
@@ -26,6 +27,8 @@ export function SessionSidebar({ sessionManager, currentSessionId, isOpen, onClo
   const [shareDialogSessionId, setShareDialogSessionId] = useState<string | null>(null);
   const [sessionShares, setSessionShares] = useState<Map<string, CreateShareResponse[]>>(new Map());
   const [sessionStats, setSessionStats] = useState<Map<string, SessionStats>>(new Map());
+  const [showArchived, setShowArchived] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Stable signature that changes when the session set changes OR when any
   // session's updatedAt changes (e.g. a completed run bumps it) — not just
@@ -138,6 +141,38 @@ export function SessionSidebar({ sessionManager, currentSessionId, isOpen, onClo
     return null;
   }
 
+  const groups = groupSessions(sessionManager.sessions);
+  const archivedSessions = sessionManager.sessions.filter((session) => session.archived);
+
+  // Pin, rename and archive update the store first; a rejected promise means the
+  // change was not saved, so surface it instead of hiding the failure.
+  const runAction = (action: Promise<void>) => {
+    action.catch(() => setActionError('This change could not be saved. Try again.'));
+  };
+
+  const renderSessionItem = (session: SessionMetadata) => (
+    <SessionItem
+      key={session.id}
+      session={session}
+      isActive={session.id === currentSessionId}
+      showDeleteConfirm={showDeleteConfirm === session.id}
+      isLoading={loadingAction === `loading-${session.id}`}
+      isDeleting={loadingAction === `deleting-${session.id}`}
+      hasShares={(sessionShares.get(session.id)?.length ?? 0) > 0}
+      stats={sessionStats.get(session.id)}
+      onLoad={() => handleLoadSession(session.id)}
+      onDelete={(e) => handleDeleteClick(session.id, e)}
+      onConfirmDelete={() => confirmDelete(session.id)}
+      onCancelDelete={() => setShowDeleteConfirm(null)}
+      onShare={() => setShareDialogSessionId(session.id)}
+      onPin={() => runAction(sessionManager.pinSession(session.id, !session.pinned))}
+      onRename={(title: string) => runAction(sessionManager.renameSession(session.id, title))}
+      onArchive={() => runAction(sessionManager.archiveSession(session.id, true))}
+      onUnarchive={() => runAction(sessionManager.archiveSession(session.id, false))}
+      formatDate={formatDate}
+    />
+  );
+
   return (
     <div className={docked ? 'flex h-full' : 'fixed inset-0 z-50 flex'}>
       {/* Backdrop - theme-aware overlay (modal mode only) */}
@@ -211,6 +246,14 @@ export function SessionSidebar({ sessionManager, currentSessionId, isOpen, onClo
           </div>
         )}
 
+        {actionError && (
+          <div className="p-1.5">
+            <Alert severity="warning" title="Change not saved">
+              {actionError}
+            </Alert>
+          </div>
+        )}
+
         {/* Session list */}
         <div className="flex-1 overflow-y-auto p-1.5">
           {sessionManager.sessions.length === 0 ? (
@@ -219,31 +262,45 @@ export function SessionSidebar({ sessionManager, currentSessionId, isOpen, onClo
               <p className="text-xs mt-1">Start a new chat to begin</p>
             </div>
           ) : (
-            <div className="space-y-0.5">
-              {sessionManager.sessions.map((session: SessionMetadata) => (
-                <SessionItem
-                  key={session.id}
-                  session={session}
-                  isActive={session.id === currentSessionId}
-                  showDeleteConfirm={showDeleteConfirm === session.id}
-                  isLoading={loadingAction === `loading-${session.id}`}
-                  isDeleting={loadingAction === `deleting-${session.id}`}
-                  hasShares={(sessionShares.get(session.id)?.length ?? 0) > 0}
-                  stats={sessionStats.get(session.id)}
-                  onLoad={() => handleLoadSession(session.id)}
-                  onDelete={(e) => handleDeleteClick(session.id, e)}
-                  onConfirmDelete={() => confirmDelete(session.id)}
-                  onCancelDelete={() => setShowDeleteConfirm(null)}
-                  onShare={() => setShareDialogSessionId(session.id)}
-                  formatDate={formatDate}
-                />
+            <div className="space-y-2">
+              {groups.map((group) => (
+                <div key={group.id} data-testid={`session-group-${group.id}`}>
+                  <div className="px-1 py-0.5 text-xs font-medium text-secondary uppercase tracking-wide">
+                    {group.label}
+                  </div>
+                  <div className="space-y-0.5">
+                    {group.sessions.map((session: SessionMetadata) => renderSessionItem(session))}
+                  </div>
+                </div>
               ))}
+              {showArchived && archivedSessions.length > 0 && (
+                <div data-testid="session-group-archived">
+                  <div className="px-1 py-0.5 text-xs font-medium text-secondary uppercase tracking-wide">
+                    Archived
+                  </div>
+                  <div className="space-y-0.5">
+                    {archivedSessions.map((session: SessionMetadata) => renderSessionItem(session))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
 
         {/* Footer actions */}
         <div className="p-2 border-t border-weak">
+          {archivedSessions.length > 0 && (
+            <label className="flex items-center gap-1.5 px-2 py-1 text-xs text-secondary cursor-pointer">
+              <input
+                type="checkbox"
+                data-testid="session-show-archived"
+                checked={showArchived}
+                onChange={(e) => setShowArchived(e.target.checked)}
+                className="cursor-pointer"
+              />
+              Show archived ({archivedSessions.length})
+            </label>
+          )}
           {sessionManager.sessions.length > 0 && (
             <button
               onClick={() => setShowClearAllConfirm(true)}
@@ -362,6 +419,10 @@ interface SessionItemProps {
   onConfirmDelete: () => void;
   onCancelDelete: () => void;
   onShare: () => void;
+  onPin: () => void;
+  onRename: (title: string) => void;
+  onArchive: () => void;
+  onUnarchive: () => void;
   formatDate: (date: Date | string) => string;
 }
 
@@ -378,8 +439,38 @@ function SessionItem({
   onConfirmDelete,
   onCancelDelete,
   onShare,
+  onPin,
+  onRename,
+  onArchive,
+  onUnarchive,
   formatDate,
 }: SessionItemProps) {
+  const theme = useTheme2();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [draftTitle, setDraftTitle] = useState(session.title);
+
+  const closeMenu = () => setMenuOpen(false);
+
+  const startRename = () => {
+    setDraftTitle(session.title);
+    setMenuOpen(false);
+    setRenaming(true);
+  };
+
+  const cancelRename = () => {
+    setDraftTitle(session.title);
+    setRenaming(false);
+  };
+
+  const commitRename = () => {
+    const nextTitle = draftTitle.trim();
+    if (nextTitle && nextTitle !== session.title) {
+      onRename(nextTitle);
+    }
+    setRenaming(false);
+  };
+
   if (showDeleteConfirm) {
     return (
       <div className="p-2 bg-surface rounded border border-error">
@@ -427,7 +518,27 @@ function SessionItem({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1">
             {isActive && <Icon name="arrow-right" size="xs" className="text-primary flex-shrink-0" />}
-            <h3 className={`font-medium text-xs truncate ${isActive ? 'text-primary font-semibold' : 'text-primary'}`}>{session.title}</h3>
+            {renaming ? (
+              <input
+                data-testid="session-rename-input"
+                autoFocus
+                value={draftTitle}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) => setDraftTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitRename();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    cancelRename();
+                  }
+                }}
+                className="w-full min-w-0 rounded border border-weak bg-primary px-1 py-0.5 text-xs text-primary"
+              />
+            ) : (
+              <h3 className={`font-medium text-xs truncate ${isActive ? 'text-primary font-semibold' : 'text-primary'}`}>{session.title}</h3>
+            )}
           </div>
           <div className="flex items-center flex-wrap mt-0.5 text-xs text-secondary">
             <span>{formatDate(session.updatedAt)}</span>
@@ -455,6 +566,77 @@ function SessionItem({
         </div>
 
         <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+          {session.archived && (
+            <button
+              data-testid="session-unarchive-action"
+              onClick={(e) => {
+                e.stopPropagation();
+                onUnarchive();
+              }}
+              disabled={isLoading}
+              className="p-0.5 hover:bg-surface rounded text-secondary hover:text-primary disabled:opacity-50 transition-colors"
+              title="Unarchive"
+            >
+              <Icon name="history" size="sm" />
+            </button>
+          )}
+          {!session.archived && (
+            <div className="relative">
+              <button
+                data-testid="session-menu-button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMenuOpen((open) => !open);
+                }}
+                disabled={isLoading}
+                className="p-0.5 hover:bg-surface rounded text-secondary hover:text-primary disabled:opacity-50 transition-colors"
+                title="More actions"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+              >
+                <Icon name="ellipsis-v" size="sm" />
+              </button>
+              {menuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full z-10 mt-0.5 w-28 rounded shadow-lg border border-weak"
+                  style={{ backgroundColor: theme.colors.background.primary }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    role="menuitem"
+                    data-testid="session-pin-action"
+                    onClick={() => {
+                      closeMenu();
+                      onPin();
+                    }}
+                    className="w-full px-2 py-1 text-left text-xs text-primary hover:bg-secondary rounded-t transition-colors"
+                  >
+                    {session.pinned ? 'Unpin' : 'Pin'}
+                  </button>
+                  <button
+                    role="menuitem"
+                    data-testid="session-rename-action"
+                    onClick={startRename}
+                    className="w-full px-2 py-1 text-left text-xs text-primary hover:bg-secondary transition-colors"
+                  >
+                    Rename
+                  </button>
+                  <button
+                    role="menuitem"
+                    data-testid="session-archive-action"
+                    onClick={() => {
+                      closeMenu();
+                      onArchive();
+                    }}
+                    className="w-full px-2 py-1 text-left text-xs text-primary hover:bg-secondary rounded-b transition-colors"
+                  >
+                    Archive
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           <button
             data-testid="session-share-button"
             onClick={(e) => {

@@ -87,6 +87,7 @@ export const testIds = {
     sessionLoadError: 'data-testid chat-session-load-error',
     finalReportCard: 'data-testid chat-final-report-card',
     finalReportHypothesis: (index: number) => `data-testid chat-final-report-hypothesis-${index}`,
+    handoffChips: 'data-testid chat-handoff-chips',
   },
   investigation: {
     error: 'data-testid investigation-error',

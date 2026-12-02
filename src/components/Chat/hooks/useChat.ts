@@ -183,7 +183,9 @@ export function useChat(
   const isAutoScrollRef = useRef(true);
   const [retryCount, setRetryCount] = useState(0);
   const [toolCalls, setToolCalls] = useState<Map<string, RenderedToolCall>>(new Map());
-  const [messageQueue, setMessageQueue] = useState<string[]>([]);
+  // A queued turn keeps its composer skill: the mode that was selected when the
+  // user sent it must survive until the queued run actually starts.
+  const [messageQueue, setMessageQueue] = useState<Array<{ text: string; skill?: string }>>([]);
   // mcpUnavailable is set once per run when the backend confirms MCP is down
   // (multiple distinct tools hit transport errors). Surfaced as a banner.
   const [mcpUnavailable, setMcpUnavailable] = useState<string | null>(null);
@@ -553,7 +555,7 @@ export function useChat(
     if (isGenerating) {
       // Only queue messages for the current session to prevent chat leaking
       if (!queuedForSessionRef.current || queuedForSessionRef.current === sessionManager.currentSessionId) {
-        setMessageQueue((prev) => [...prev, validatedInput]);
+        setMessageQueue((prev) => [...prev, { text: validatedInput, skill: runSkill ?? undefined }]);
         queuedForSessionRef.current = sessionManager.currentSessionId;
       }
       setCurrentInput('');
@@ -767,7 +769,7 @@ export function useChat(
       if (queuedForSessionRef.current === sessionManager.currentSessionId) {
         const [nextMessage, ...remaining] = messageQueue;
         setMessageQueue(remaining);
-        sendMessage(nextMessage);
+        sendMessage(nextMessage.text, nextMessage.skill);
       } else {
         // Clear queue if session changed to prevent chat leaking
         setMessageQueue([]);

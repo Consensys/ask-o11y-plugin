@@ -835,3 +835,41 @@ func TestHandleSessionRouter_DispatchesStats(t *testing.T) {
 		t.Errorf("unexpected stats body: %+v", body)
 	}
 }
+
+func TestHandleSessionRouter_PinAndArchive(t *testing.T) {
+	p := newAgentRunTestPlugin(t)
+	session, err := p.sessionStore.CreateSession(testUserID("user-7"), 2, "", []SessionMessage{{Role: "user", Content: "hi"}})
+	if err != nil {
+		t.Fatalf("CreateSession failed: %v", err)
+	}
+
+	pinBody := strings.NewReader(`{"pinned":true}`)
+	pinReq := httptest.NewRequest(http.MethodPut, "/api/sessions/"+session.ID, pinBody)
+	pinReq = withTestIdentity(pinReq, 2, "user-7", "")
+	pinRec := httptest.NewRecorder()
+	p.handleSessionRouter(pinRec, pinReq)
+
+	if pinRec.Code != http.StatusOK {
+		t.Fatalf("pin status = %d, body = %s", pinRec.Code, pinRec.Body.String())
+	}
+
+	rename := `{"title":"Renamed","archived":true}`
+	renameReq := httptest.NewRequest(http.MethodPut, "/api/sessions/"+session.ID, strings.NewReader(rename))
+	renameReq = withTestIdentity(renameReq, 2, "user-7", "")
+	renameRec := httptest.NewRecorder()
+	p.handleSessionRouter(renameRec, renameReq)
+	if renameRec.Code != http.StatusOK {
+		t.Fatalf("rename status = %d, body = %s", renameRec.Code, renameRec.Body.String())
+	}
+
+	got, err := p.sessionStore.GetSession(session.ID, testUserID("user-7"), 2)
+	if err != nil {
+		t.Fatalf("GetSession failed: %v", err)
+	}
+	if !got.Pinned || !got.Archived {
+		t.Fatalf("pinned=%v archived=%v, want both true", got.Pinned, got.Archived)
+	}
+	if got.Title != "Renamed" {
+		t.Fatalf("title = %q, want Renamed", got.Title)
+	}
+}

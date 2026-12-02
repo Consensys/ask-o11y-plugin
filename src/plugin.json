@@ -47,12 +47,30 @@
       "large": "img/ask_o11y_logo.png"
     },
     "screenshots": [
-      { "name": "Agent RCA overview", "path": "img/screenshots/home-page.png" },
-      { "name": "Live investigation workspace", "path": "img/screenshots/chat-interface.png" },
-      { "name": "MCP settings", "path": "img/screenshots/mcp-configuration.png" },
-      { "name": "MCP tool selection", "path": "img/screenshots/tool-selection.png" },
-      { "name": "Service graph settings", "path": "img/screenshots/service-graph-settings.png" },
-      { "name": "Run trace and evidence history", "path": "img/screenshots/session-history.png" }
+      {
+        "name": "Agent RCA overview",
+        "path": "img/screenshots/home-page.png"
+      },
+      {
+        "name": "Live investigation workspace",
+        "path": "img/screenshots/chat-interface.png"
+      },
+      {
+        "name": "MCP settings",
+        "path": "img/screenshots/mcp-configuration.png"
+      },
+      {
+        "name": "MCP tool selection",
+        "path": "img/screenshots/tool-selection.png"
+      },
+      {
+        "name": "Service graph settings",
+        "path": "img/screenshots/service-graph-settings.png"
+      },
+      {
+        "name": "Run trace and evidence history",
+        "path": "img/screenshots/session-history.png"
+      }
     ],
     "version": "%VERSION%",
     "updated": "%TODAY%"
@@ -83,40 +101,75 @@
         "name": "Ask O11y Reader",
         "description": "Read Ask O11y agent runs, traces, memory, and topology.",
         "permissions": [
-          { "action": "consensys-asko11y-app.agent:read" },
-          { "action": "consensys-asko11y-app.memory:read" }
+          {
+            "action": "consensys-asko11y-app.agent:read"
+          },
+          {
+            "action": "consensys-asko11y-app.memory:read"
+          }
         ]
       },
-      "grants": ["Viewer", "Editor", "Admin"]
+      "grants": [
+        "Viewer",
+        "Editor",
+        "Admin"
+      ]
     },
     {
       "role": {
         "name": "Ask O11y Operator",
         "description": "Run Ask O11y agent workflows and approve gated tool calls.",
         "permissions": [
-          { "action": "consensys-asko11y-app.agent:read" },
-          { "action": "consensys-asko11y-app.agent:run" },
-          { "action": "consensys-asko11y-app.agent:approve" },
-          { "action": "consensys-asko11y-app.memory:read" }
+          {
+            "action": "consensys-asko11y-app.agent:read"
+          },
+          {
+            "action": "consensys-asko11y-app.agent:run"
+          },
+          {
+            "action": "consensys-asko11y-app.agent:approve"
+          },
+          {
+            "action": "consensys-asko11y-app.memory:read"
+          }
         ]
       },
-      "grants": ["Editor", "Admin"]
+      "grants": [
+        "Editor",
+        "Admin"
+      ]
     },
     {
       "role": {
         "name": "Ask O11y Administrator",
         "description": "Administer Ask O11y settings, memory writes, and agent runtime policy.",
         "permissions": [
-          { "action": "consensys-asko11y-app.agent:read" },
-          { "action": "consensys-asko11y-app.agent:run" },
-          { "action": "consensys-asko11y-app.agent:approve" },
-          { "action": "consensys-asko11y-app.agent:write" },
-          { "action": "consensys-asko11y-app.memory:read" },
-          { "action": "consensys-asko11y-app.memory:write" },
-          { "action": "consensys-asko11y-app.settings:write" }
+          {
+            "action": "consensys-asko11y-app.agent:read"
+          },
+          {
+            "action": "consensys-asko11y-app.agent:run"
+          },
+          {
+            "action": "consensys-asko11y-app.agent:approve"
+          },
+          {
+            "action": "consensys-asko11y-app.agent:write"
+          },
+          {
+            "action": "consensys-asko11y-app.memory:read"
+          },
+          {
+            "action": "consensys-asko11y-app.memory:write"
+          },
+          {
+            "action": "consensys-asko11y-app.settings:write"
+          }
         ]
       },
-      "grants": ["Admin"]
+      "grants": [
+        "Admin"
+      ]
     }
   ],
   "backend": true,
@@ -132,6 +185,36 @@
     ]
   },
   "iam": {
-    "permissions": [{ "action": "plugins.app:access", "scope": "plugins:id:grafana-llm-app" }]
+    "permissions": [
+      {
+        "action": "plugins.app:access",
+        "scope": "plugins:id:grafana-llm-app"
+      }
+    ]
+  },
+  "extensions": {
+    "addedLinks": [
+      {
+        "targets": [
+          "grafana/dashboard/panel/menu"
+        ],
+        "title": "Ask O11y about this panel",
+        "description": "Open Ask O11y with this panel, its queries and its time range as context"
+      },
+      {
+        "targets": [
+          "grafana/explore/toolbar/action"
+        ],
+        "title": "Ask O11y about this query",
+        "description": "Open Ask O11y with the current Explore queries and time range"
+      },
+      {
+        "targets": [
+          "grafana/commandpalette/action"
+        ],
+        "title": "Ask O11y: open a chat",
+        "description": "Open the Ask O11y workspace"
+      }
+    ]
   }
 }

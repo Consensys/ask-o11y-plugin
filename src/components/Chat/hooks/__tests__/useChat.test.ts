@@ -201,6 +201,30 @@ describe('useChat slash-command skills', () => {
     expect(userMessage?.content).toBe('find the hottest functions');
   });
 
+  it('lets an explicit slash command win over the composer mode skill', async () => {
+    const { result } = renderChatHook();
+
+    await act(async () => {
+      await result.current.sendMessage('/querying-profiles find hot functions', 'building-dashboards');
+    });
+
+    expect(runAgentDetachedMock).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'find hot functions', skills: ['querying-profiles'] })
+    );
+  });
+
+  it('uses the composer mode skill when the text has no slash command', async () => {
+    const { result } = renderChatHook();
+
+    await act(async () => {
+      await result.current.sendMessage('why is the API slow?', 'investigating-alerts');
+    });
+
+    expect(runAgentDetachedMock).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'why is the API slow?', skills: ['investigating-alerts'] })
+    );
+  });
+
   it('omits skills for a plain message', async () => {
     const { result } = renderChatHook();
 
@@ -354,6 +378,47 @@ describe('useChat deep-link and retry skills', () => {
     expect(runAgentDetachedMock).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({ message: 'find hot functions', skills: ['querying-profiles'] })
+    );
+  });
+});
+
+describe('useChat queued messages', () => {
+  const runAgentDetachedMock = runAgentDetached as jest.MockedFunction<typeof runAgentDetached>;
+  const reconnectToAgentRunMock = reconnectToAgentRun as jest.MockedFunction<typeof reconnectToAgentRun>;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    runAgentDetachedMock.mockResolvedValue({ runId: 'run-q1', sessionId: 'sess-q1', status: 'running' });
+  });
+
+  it('keeps the composer mode skill on a message queued during a run', async () => {
+    let finishFirstRun: (() => void) | undefined;
+    reconnectToAgentRunMock.mockImplementationOnce(
+      () => new Promise<void>((resolve) => {
+        finishFirstRun = resolve;
+      })
+    );
+    reconnectToAgentRunMock.mockImplementation(async () => {});
+
+    const { result } = renderHook(() =>
+      useChat({}, null, jest.fn(), undefined, false, undefined, undefined, 'base', undefined, [])
+    );
+
+    await act(async () => {
+      void result.current.sendMessage('first question');
+    });
+
+    await act(async () => {
+      await result.current.sendMessage('second question', 'building-dashboards');
+    });
+    expect(result.current.messageQueue).toHaveLength(1);
+
+    await act(async () => {
+      finishFirstRun?.();
+    });
+
+    expect(runAgentDetachedMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ message: 'second question', skills: ['building-dashboards'] })
     );
   });
 });

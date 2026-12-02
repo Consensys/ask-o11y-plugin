@@ -54,7 +54,7 @@ Read-only views hide the input. The gate is the `readOnly` prop, not the user ro
 4. Send appends the user message, then an empty assistant message, and sets `isGenerating`. `VERIFIED` — `src/components/Chat/hooks/useChat.ts:564`
 5. The run starts with POST to `/api/agent/run`. The model travels as a query parameter, never in the body. `VERIFIED` — test `should append model as a query param and keep it out of the request body`
 6. A message sent while generating is queued, then sent after completion. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:553`
-7. The queue is cleared when the session changes. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:781`
+7. The queue is cleared when the session changes. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:807`
 8. A leading `/name` that matches a known skill is stripped and sent as `skills[]`. `VERIFIED` — test `sends a slash command as skills and strips the command from the message`
 9. An unknown slash token passes through verbatim as message text. `VERIFIED` — test `passes an unknown slash token through verbatim`
 10. A bare skill command with no message appends an error line and starts no run. `VERIFIED` — test `rejects a bare skill command with no message`

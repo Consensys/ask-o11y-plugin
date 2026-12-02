@@ -4,6 +4,7 @@ import {
   listSessions,
   getSession,
   setCurrentSessionId,
+  updateSession,
   type BackendChatSession,
   type SessionMetadata,
 } from '../../../../services/backendSessionClient';
@@ -14,11 +15,13 @@ jest.mock('../../../../services/backendSessionClient', () => ({
   deleteSession: jest.fn(),
   deleteAllSessions: jest.fn(),
   setCurrentSessionId: jest.fn(),
+  updateSession: jest.fn(),
 }));
 
 const listSessionsMock = listSessions as jest.MockedFunction<typeof listSessions>;
 const getSessionMock = getSession as jest.MockedFunction<typeof getSession>;
 const setCurrentSessionIdMock = setCurrentSessionId as jest.MockedFunction<typeof setCurrentSessionId>;
+const updateSessionMock = updateSession as jest.MockedFunction<typeof updateSession>;
 
 function metadata(id: string): SessionMetadata {
   return {
@@ -98,5 +101,59 @@ describe('useSessionManager.loadSession', () => {
     expect(result.current.sessions[0].id).toBe('s1');
     expect(setChatHistory).not.toHaveBeenCalled();
     expect(onSessionIdChange).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('useSessionManager organisation actions', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    listSessionsMock.mockResolvedValue([metadata('s1'), metadata('s2')]);
+    setCurrentSessionIdMock.mockResolvedValue();
+    updateSessionMock.mockResolvedValue();
+  });
+
+  it('pins a session without refetching', async () => {
+    const { result } = setup();
+
+    await act(async () => {
+      await result.current.refreshSessions();
+    });
+    await act(async () => {
+      await result.current.pinSession('s1', true);
+    });
+
+    expect(updateSessionMock).toHaveBeenCalledWith('s1', { pinned: true });
+    expect(result.current.sessions.find((s) => s.id === 's1')?.pinned).toBe(true);
+  });
+
+  it('renames a session in place', async () => {
+    const { result } = setup();
+
+    await act(async () => {
+      await result.current.refreshSessions();
+    });
+    await act(async () => {
+      await result.current.renameSession('s2', 'New name');
+    });
+
+    expect(updateSessionMock).toHaveBeenCalledWith('s2', { title: 'New name' });
+    expect(result.current.sessions.find((s) => s.id === 's2')?.title).toBe('New name');
+  });
+
+  it('archives a session and rethrows a failure', async () => {
+    const { result } = setup();
+
+    await act(async () => {
+      await result.current.refreshSessions();
+    });
+    await act(async () => {
+      await result.current.archiveSession('s1', true);
+    });
+    expect(updateSessionMock).toHaveBeenCalledWith('s1', { archived: true });
+    expect(result.current.sessions.find((s) => s.id === 's1')?.archived).toBe(true);
+
+    updateSessionMock.mockRejectedValueOnce(new Error('nope'));
+    await expect(result.current.pinSession('s1', false)).rejects.toThrow('nope');
   });
 });

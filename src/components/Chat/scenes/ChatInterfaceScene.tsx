@@ -29,6 +29,13 @@ function useChatInterface(model: ChatInterfaceScene): ChatInterfaceProps {
     rightSlot: state.rightSlot,
     readOnly: state.readOnly,
     onSuggestionClick: state.onSuggestionClick,
+    onFollowUpPick: state.onFollowUpPick,
+    mode: state.mode,
+    onModeChange: state.onModeChange,
+    effort: state.effort,
+    onEffortChange: state.onEffortChange,
+    attachments: state.attachments,
+    onAttachmentsChange: state.onAttachmentsChange,
     skillCommands: state.skillCommands,
     queuedMessageCount: state.queuedMessageCount,
     onStopGeneration: state.onStopGeneration,
@@ -65,6 +72,13 @@ function ChatInterfaceRenderer({ model }: SceneComponentProps<ChatInterfaceScene
     rightSlot,
     readOnly,
     onSuggestionClick,
+    onFollowUpPick,
+    mode,
+    onModeChange,
+    effort,
+    onEffortChange,
+    attachments,
+    onAttachmentsChange,
     skillCommands,
     queuedMessageCount,
     onStopGeneration,
@@ -107,6 +121,7 @@ function ChatInterfaceRenderer({ model }: SceneComponentProps<ChatInterfaceScene
                   isGenerating={isGenerating}
                   onResolveApproval={onResolveApproval}
                   onRetry={onRetry}
+                  onFollowUpPick={onFollowUpPick}
                 />
                 <div ref={bottomSpacerRef} className="h-16" style={{ scrollMarginBottom: '100px' }} />
               </div>
@@ -135,6 +150,12 @@ function ChatInterfaceRenderer({ model }: SceneComponentProps<ChatInterfaceScene
                 queuedMessageCount={queuedMessageCount}
                 onStopGeneration={onStopGeneration}
                 skillCommands={skillCommands}
+                mode={mode}
+                onModeChange={onModeChange}
+                effort={effort}
+                onEffortChange={onEffortChange}
+                attachments={attachments}
+                onAttachmentsChange={onAttachmentsChange}
               />
             </div>
           )}
@@ -157,6 +178,12 @@ function ChatInterfaceRenderer({ model }: SceneComponentProps<ChatInterfaceScene
                 queuedMessageCount={queuedMessageCount}
                 onStopGeneration={onStopGeneration}
                 skillCommands={skillCommands}
+                mode={mode}
+                onModeChange={onModeChange}
+                effort={effort}
+                onEffortChange={onEffortChange}
+                attachments={attachments}
+                onAttachmentsChange={onAttachmentsChange}
               />
             </div>
 

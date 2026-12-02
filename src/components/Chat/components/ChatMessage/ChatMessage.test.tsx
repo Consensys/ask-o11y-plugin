@@ -57,6 +57,10 @@ jest.mock('../ToolCallsSection/ToolCallsSection', () => ({
   ),
 }));
 
+jest.mock('../FinalReportCard/FinalReportCard', () => ({
+  FinalReportCard: ({ report }: any) => <div data-testid="final-report">{report.summary}</div>,
+}));
+
 jest.mock('../GraphRenderer/GraphRenderer', () => ({
   GraphRenderer: () => <div data-testid="graph-renderer">Graph</div>,
 }));
@@ -161,7 +165,7 @@ describe('ChatMessage', () => {
       expect(screen.getByRole('article', { name: 'Assistant message' })).toBeInTheDocument();
     });
 
-    it('should render tool calls section when present', () => {
+    it('should render tool steps with the raw calls behind a disclosure', () => {
       const message: ChatMessageType = {
         role: 'assistant',
         content: 'Here are the results',
@@ -175,6 +179,11 @@ describe('ChatMessage', () => {
       };
 
       render(<ChatMessage message={message} />);
+
+      expect(screen.getByText('Queried Prometheus')).toBeInTheDocument();
+      expect(screen.queryByTestId('tool-calls-section')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Show raw'));
 
       expect(screen.getByTestId('tool-calls-section')).toBeInTheDocument();
       expect(screen.getByText('Tool Calls: 1')).toBeInTheDocument();
@@ -497,5 +506,44 @@ describe('ChatMessage', () => {
 
       expect(screen.queryByTestId('data-testid chat-retry-button')).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('ChatMessage answer chrome', () => {
+  it('renders tool steps as chips and keeps the raw calls behind a disclosure', () => {
+    const message: ChatMessageType = {
+      role: 'assistant',
+      content: 'The answer',
+      toolCalls: [
+        { name: 'query_prometheus', arguments: '{}', running: false },
+        { name: 'query_loki', arguments: '{}', running: false },
+        { name: 'do_thing', arguments: '{}', running: false },
+      ],
+    };
+
+    render(<ChatMessage message={message} />);
+
+    expect(screen.getByText('Queried Prometheus')).toBeInTheDocument();
+    expect(screen.getByText('Searched Loki')).toBeInTheDocument();
+    expect(screen.getByText('Ran do_thing')).toBeInTheDocument();
+    expect(screen.queryByTestId('tool-calls-section')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Show raw'));
+
+    expect(screen.getByTestId('tool-calls-section')).toBeInTheDocument();
+  });
+
+  it('renders follow-up suggestions that only fill the composer', () => {
+    const onPick = jest.fn();
+    const message: ChatMessageType = {
+      role: 'assistant',
+      content: 'The answer',
+      finalReport: { summary: 'done', nextSteps: ['Check the error rate', 'Open the dashboard'] },
+    };
+
+    render(<ChatMessage message={message} onFollowUpPick={onPick} />);
+    fireEvent.click(screen.getByText('Check the error rate'));
+
+    expect(onPick).toHaveBeenCalledWith('Check the error rate');
   });
 });
