@@ -454,3 +454,20 @@ func TestReconstructAssistantMessageKeepsEvidenceAndReport(t *testing.T) {
 		t.Fatalf("report fields lost: %s", msg.FinalReport)
 	}
 }
+
+func TestWithCancelledMarker(t *testing.T) {
+	empty := withCancelledMarker(SessionMessage{Role: "assistant"}, true)
+	if empty.Content != CancelledRunMarker {
+		t.Fatalf("cancelled empty message = %q, want the marker", empty.Content)
+	}
+
+	partial := withCancelledMarker(SessionMessage{Role: "assistant", Content: "Half an answer"}, true)
+	if partial.Content != "Half an answer" {
+		t.Fatalf("partial content was overwritten: %q", partial.Content)
+	}
+
+	done := withCancelledMarker(SessionMessage{Role: "assistant"}, false)
+	if done.Content != "" {
+		t.Fatalf("completed message must stay unmarked, got %q", done.Content)
+	}
+}

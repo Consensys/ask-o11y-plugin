@@ -12,33 +12,33 @@ A user sends one message and receives a streamed investigation. The loop calls t
 | Capability | Admin | Editor | Viewer | Evidence |
 |---|---|---|---|---|
 | Start an agent run | yes | yes | yes | `pkg/plugin/plugin.go:877` |
-| Read or cancel own run | yes | yes | yes | `pkg/plugin/plugin.go:1341` |
-| Approve a gated tool call | yes | yes | no | `pkg/plugin/plugin.go:1531` |
+| Read or cancel own run | yes | yes | yes | `pkg/plugin/plugin.go:1354` |
+| Approve a gated tool call | yes | yes | no | `pkg/plugin/plugin.go:1544` |
 | Call a write tool | yes | yes | no | `pkg/rbac/rbac.go:12` |
 | Load a skill (`load_skill`) | yes | yes | yes | `pkg/agent/loop.go:953` |
-A run is readable and cancellable only by its owning user in its owning org. The check compares `run.OrgID` and `run.UserID` with the request identity. `VERIFIED` — `pkg/plugin/plugin.go:1341`
+A run is readable and cancellable only by its owning user in its owning org. The check compares `run.OrgID` and `run.UserID` with the request identity. `VERIFIED` — `pkg/plugin/plugin.go:1354`
 ## Contract
 ### HTTP endpoints
 | Method | Path | Handler | Evidence |
 |---|---|---|---|
 | POST | `/api/agent/run` | `handleAgentRun` | `pkg/plugin/plugin.go:589` |
-| GET | `/api/agent/runs/{runId}` | `handleAgentRuns` | `pkg/plugin/plugin.go:1443` |
-| GET | `/api/agent/runs/{runId}/events` | `handleAgentRunEvents` | `pkg/plugin/plugin.go:1607` |
-| POST | `/api/agent/runs/{runId}/cancel` | `handleCancelRun` | `pkg/plugin/plugin.go:1584` |
-| POST | `/api/agent/runs/{runId}/approvals/{approvalId}` | `handleAgentApproval` | `pkg/plugin/plugin.go:1448` |
-`POST /api/agent/run` does not stream. It returns JSON with `runId`, `sessionId`, `status`, `model`, and `modelSource`. `VERIFIED` — `pkg/plugin/plugin.go:1183`
+| GET | `/api/agent/runs/{runId}` | `handleAgentRuns` | `pkg/plugin/plugin.go:1456` |
+| GET | `/api/agent/runs/{runId}/events` | `handleAgentRunEvents` | `pkg/plugin/plugin.go:1620` |
+| POST | `/api/agent/runs/{runId}/cancel` | `handleCancelRun` | `pkg/plugin/plugin.go:1597` |
+| POST | `/api/agent/runs/{runId}/approvals/{approvalId}` | `handleAgentApproval` | `pkg/plugin/plugin.go:1461` |
+`POST /api/agent/run` does not stream. It returns JSON with `runId`, `sessionId`, `status`, `model`, and `modelSource`. `VERIFIED` — `pkg/plugin/plugin.go:1190`
 ### SSE events
 | Event | Payload fields | Evidence |
 |---|---|---|
 | `run_started` | `runId`, `sessionId`, `skills[]` (`name`, `description`) | `pkg/agent/types.go:219` |
-| `tool_call_start` | `id`, `name`, `arguments` | `pkg/agent/types.go:81` |
+| `tool_call_start` | `id`, `name`, `arguments` | `pkg/agent/types.go:86` |
 | `tool_call_result` | `id`, `name`, `content`, `isError`, `errorKind` | `pkg/agent/types.go:87` |
 | `evidence` | `id`, `title`, `summary`, `source`, `toolName`, `query`, `datasourceUid`, `timeRange` | `pkg/agent/types.go:98` |
 | `tools_activated` | `query`, `tools[]` (`name`, `description`), `evicted[]` | `pkg/agent/search_tools.go:339` |
 | `approval_request` | `approvalId`, `toolCallId`, `toolName`, `risk`, `reason`, `arguments` | `pkg/agent/types.go:109` |
 | `approval_resolved` | `approvalId`, `decision`, `comment`, `resolvedAt` | `pkg/agent/types.go:118` |
 | `stall` | `kind`, `iteration`, `message` | `pkg/agent/types.go:189` |
-| `mcp_unavailable` | `message` | `pkg/agent/types.go:162` |
+| `mcp_unavailable` | `message` | `pkg/agent/types.go:167` |
 | `final_report` | `verdict`, `confidence`, `summary`, `evidenceIds`, `gaps`, `nextSteps`, `hypotheses`, `validation` | `pkg/agent/types.go:147` |
 | `content` | `content` | `pkg/agent/types.go:77` |
 | `done` | `totalIterations`, `promptTokens`, `completionTokens`, `totalTokens`, `toolCallCount`, `usageByModel`, `stallNudges`, `forcedFinal` | `pkg/agent/types.go:173` |
@@ -58,10 +58,10 @@ The run store adds `sequence` to every event (`pkg/plugin/runstore.go:183`). The
 | `load_skill` | yes (internal, never sent to MCP) | `pkg/agent/loop.go:45` |
 | `search_tools` | yes (internal, never sent to MCP) | `pkg/agent/search_tools.go:28` |
 ## Behaviour Rules
-1. The run returns immediately and the loop runs on a detached context. `VERIFIED` — `pkg/plugin/plugin.go:1171`
-2. The loop starts in one goroutine and the event consumer in another. `VERIFIED` — `pkg/plugin/plugin.go:1178`
+1. The run returns immediately and the loop runs on a detached context. `VERIFIED` — `pkg/plugin/plugin.go:1178`
+2. The loop starts in one goroutine and the event consumer in another. `VERIFIED` — `pkg/plugin/plugin.go:1185`
 3. The iteration cap is `LoopRequest.MaxIterations`; zero or less becomes 25. `VERIFIED` — `pkg/agent/loop.go:144`
-4. The plugin sets the cap from the highest skill `maxIterations`, then from `resolveMaxIterations`. `VERIFIED` — `pkg/plugin/plugin.go:1200`
+4. The plugin sets the cap from the highest skill `maxIterations`, then from `resolveMaxIterations`. `VERIFIED` — `pkg/plugin/plugin.go:1207`
 5. `resolveMaxIterations` returns 50 for chat and 60 for alert investigations. `VERIFIED` — `pkg/plugin/config.go:45`
 6. Alert investigation means `type == "investigation"` or a matching firing-alert phrase. `VERIFIED` — `pkg/plugin/iteration_budget.go:18`
 7. A near-limit system warning is injected once, at iteration `maxIter-2`. `VERIFIED` — test `TestAgentLoop_NearLimitWarningInjected`
@@ -82,7 +82,7 @@ The run store adds `sequence` to every event (`pkg/plugin/runstore.go:183`). The
 22. An interrupted LLM stream is retried once; a second failure yields code `llm_incomplete_stream`. `VERIFIED` — `pkg/agent/llm_client.go:222`
 23. An HTTP LLM failure yields code `llm_http_<status>` and the upstream status. `VERIFIED` — `pkg/agent/llm_client.go:61`
 24. Exhausting the iteration cap emits `error` with the max-iteration message and no error code. `VERIFIED` — test `TestAgentLoop_MaxIterations`
-25. Cancelling a run calls the stored cancel function; a finished run returns 409. `VERIFIED` — `pkg/plugin/plugin.go:1615`
+25. Cancelling a run calls the stored cancel function; a finished run returns 409. `VERIFIED` — `pkg/plugin/plugin.go:1628`
 26. A cancelled loop returns before any `done` event. `VERIFIED` — test `TestAgentLoop_ContextCancellation`
 27. `load_skill` is intercepted before MCP dispatch and never reaches the proxy or the RBAC check. `VERIFIED` — `pkg/agent/loop.go:953`
 28. `load_skill` is advertised only when the skill catalog and the loader are both present. `VERIFIED` — `pkg/agent/loop.go:179`
@@ -91,11 +91,11 @@ The run store adds `sequence` to every event (`pkg/plugin/runstore.go:183`). The
 31. A truncated tool call is retried once, then aborts with retryable code `llm_truncated_tool_call`. `VERIFIED` — `pkg/agent/loop.go:404`
 32. The SSE endpoint replays the stored list first, then forwards live events. `VERIFIED` — test `TestHandleAgentRunEvents_ForwardsNewEvents`
 33. A live sequence gap closes the stream so the client can replay from storage. `VERIFIED` — test `TestHandleAgentRunEvents_StopsAtLiveSequenceGap`
-34. The SSE endpoint sends a `: keepalive` comment every 15 seconds. `VERIFIED` — `pkg/plugin/plugin.go:1672`
-35. A finished run closes the SSE stream after the replay. `VERIFIED` — `pkg/plugin/plugin.go:1641`
+34. The SSE endpoint sends a `: keepalive` comment every 15 seconds. `VERIFIED` — `pkg/plugin/plugin.go:1685`
+35. A finished run closes the SSE stream after the replay. `VERIFIED` — `pkg/plugin/plugin.go:1654`
 36. The published OpenAPI contract states the iteration cap the loop enforces: 50 for a chat run and 60 for an alert investigation. `VERIFIED` — `pkg/plugin/openapi/openapi.json:499` agrees with `pkg/plugin/config.go:45`
 ## Invariants
-- `Run` closes `eventCh` exactly once, on every return path. `VERIFIED` — `pkg/agent/loop.go:142`
+- `Run` closes `eventCh` exactly once, on every return path. `VERIFIED` — `pkg/agent/loop.go:144`
 - An event send aborts on context cancellation instead of blocking forever. `VERIFIED` — `pkg/agent/loop.go:1244`
 - Tool results append to history in the same order as the assistant tool calls. `VERIFIED` — `pkg/agent/loop.go:618`
 - The RBAC filter runs before the model sees any tool definition. `VERIFIED` — `pkg/agent/loop.go:161`
@@ -111,13 +111,13 @@ The run store adds `sequence` to every event (`pkg/plugin/runstore.go:183`). The
 | Tool arguments are truncated and no retry is left | `error`, code `llm_truncated_tool_call`, retryable | `pkg/agent/loop.go:404` |
 | Iteration cap reached | `error` "Agent loop reached maximum iterations (N)" | `pkg/agent/loop.go:774` |
 | MCP tool listing fails | none; the run continues with an empty tool set | `pkg/agent/loop.go:157` |
-| User cancels | no terminal event; run status becomes `cancelled` | `pkg/plugin/plugin.go:1265` |
+| User cancels | no terminal event; run status becomes `cancelled` | `pkg/plugin/plugin.go:1273` |
 ## Data and Persistence
 | Store | Key or table | TTL | Fallback | Evidence |
 |---|---|---|---|---|
 | Run store | `runID` → events, trace, status | 1 hour (`RunMaxAge`) | none | `pkg/plugin/config.go:47` |
 | Event list | per-run slice | capped at 500 events | oldest events dropped | `pkg/plugin/runstore.go:186` |
-| Cancel registry | `p.runCancels[runID]` | deleted when the consumer exits | no cancel | `pkg/plugin/plugin.go:1176` |
+| Cancel registry | `p.runCancels[runID]` | deleted when the consumer exits | no cancel | `pkg/plugin/plugin.go:1183` |
 ## Observability
 | Signal | Name | Where | Evidence |
 |---|---|---|---|
@@ -125,13 +125,13 @@ The run store adds `sequence` to every event (`pkg/plugin/runstore.go:183`). The
 | Span | `llm_call` | OTel tracer | `pkg/agent/llm_client.go:134` |
 | Span | `mcp_tool_call` | OTel tracer | `pkg/agent/loop.go:960` |
 | Metric | `asko11y_agent_user_tokens_total` | Prometheus scrape | `pkg/plugin/metrics.go:19` |
-| Log field | `runId`, `sessionId`, `iteration`, `toolCallCount` | plugin logger | `pkg/plugin/plugin.go:1108` |
+| Log field | `runId`, `sessionId`, `iteration`, `toolCallCount` | plugin logger | `pkg/plugin/plugin.go:1115` |
 ## Evidence Index
 - `pkg/agent/loop.go:141` — `Run` signature and channel ownership
 - `pkg/agent/loop.go:278` — iteration loop
 - `pkg/agent/loop.go:515` — `done` construction
 - `pkg/agent/loop.go:828` — large-to-base fallback
-- `pkg/plugin/plugin.go:1193` — `consumeAgentEvents` persists stats and terminal status
+- `pkg/plugin/plugin.go:1200` — `consumeAgentEvents` persists stats and terminal status
 - `pkg/plugin/runstore.go:176` — sequence assignment and event cap
 ## Known Gaps
 - The OpenAPI description says 25 iterations; the code uses 50 and 60. A forward spec must sync the published contract.

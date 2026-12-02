@@ -25,8 +25,8 @@ No role sees different context rules. The limits are plugin-wide. `VERIFIED` —
 ### HTTP endpoints
 | Method | Path | Handler | Evidence |
 |---|---|---|---|
-| POST | `/api/agent/run` | `handleAgentRun` (passes the limits into the loop) | `pkg/plugin/plugin.go:1210` |
-The limits arrive through the run request only. `VERIFIED` — `pkg/plugin/plugin.go:1210`
+| POST | `/api/agent/run` | `handleAgentRun` (passes the limits into the loop) | `pkg/plugin/plugin.go:1217` |
+The limits arrive through the run request only. `VERIFIED` — `pkg/plugin/plugin.go:1217`
 ### SSE events
 | Event | Payload fields | Evidence |
 |---|---|---|
@@ -91,11 +91,11 @@ The limits arrive through the run request only. `VERIFIED` — `pkg/plugin/plugi
 | Message history | in-memory slice per run | run lifetime | none | `pkg/agent/loop.go:183` |
 | Artifact store | in-memory `aN` map per run | run lifetime | none | `pkg/agent/artifact.go:63` |
 | Artifact budget | 64 MiB, purged oldest-first | run lifetime | none | `pkg/agent/artifact.go:130` |
-| Token usage | `usageByModel` | run lifetime | effective model | `pkg/plugin/plugin.go:1318` |
+| Token usage | `usageByModel` | run lifetime | effective model | `pkg/plugin/plugin.go:1327` |
 ## Observability
 | Signal | Name | Where | Evidence |
 |---|---|---|---|
-| Log field | `iteration`, `messageCount`, `toolCount` | plugin logger, debug | `pkg/agent/loop.go:317` |
+| Log field | `iteration`, `messageCount`, `toolCount` | plugin logger, debug | `pkg/agent/loop.go:319` |
 | Log field | artifact store overflow, with tool and bytes | plugin logger, debug | `pkg/agent/artifact.go:170` |
 | Metric | `asko11y_agent_user_tokens_total`, label `model` | Prometheus scrape | `pkg/plugin/metrics.go:19` |
 | Metric | none for artifact reads or preview tokens | — | `GAP` |

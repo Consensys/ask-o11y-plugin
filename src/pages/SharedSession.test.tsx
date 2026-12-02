@@ -60,6 +60,32 @@ describe('SharedSession', () => {
     });
   });
 
+  it('explains a transcript whose run was cancelled before it answered', async () => {
+    mockGetSharedSession.mockResolvedValue({
+      ...sharedSessionFixture,
+      messages: [
+        { role: 'user' as const, content: 'Investigate the alert', timestamp: new Date('2026-01-01T00:00:00.000Z') },
+        { role: 'assistant' as const, content: '', timestamp: new Date('2026-01-01T00:00:01.000Z') },
+      ],
+    });
+
+    renderSharedSessionPage();
+
+    await waitFor(() => {
+      expect(screen.getByText(/stopped before it answered/i)).toBeInTheDocument();
+    });
+  });
+
+  it('does not show the cancelled banner for a completed shared session', async () => {
+    renderSharedSessionPage();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('chat-mock')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText(/stopped before it answered/i)).not.toBeInTheDocument();
+  });
+
   it('keeps the shared session visible when import fails', async () => {
     mockCreateSession.mockRejectedValue(new Error('Import failed'));
 

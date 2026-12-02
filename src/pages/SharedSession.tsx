@@ -105,6 +105,14 @@ export function SharedSession(): React.ReactElement {
     };
   }, [sharedSession]);
 
+  // A cancelled run leaves an assistant message with no content: the transcript
+  // ends on tool calls and evidence. Say so instead of looking hung.
+  const runStoppedBeforeAnswer = useMemo(() => {
+    const messages = session?.messages ?? [];
+    const lastAssistant = [...messages].reverse().find((message) => message.role === 'assistant');
+    return Boolean(lastAssistant) && (lastAssistant?.content ?? '').trim() === '';
+  }, [session]);
+
   if (loading) {
     return (
       <div className="min-h-full w-full flex items-center justify-center">
@@ -149,6 +157,13 @@ export function SharedSession(): React.ReactElement {
           </div>
         </div>
       </div>
+      {runStoppedBeforeAnswer && (
+        <div className="px-3 pt-2 flex-shrink-0">
+          <Alert title="Run cancelled" severity="warning">
+            This run stopped before it answered. The transcript ends with its tool calls and evidence.
+          </Alert>
+        </div>
+      )}
       {importError && (
         <div className="px-3 pt-2 flex-shrink-0">
           <Alert title="Import failed" severity="error">

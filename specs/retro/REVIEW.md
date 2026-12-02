@@ -14,7 +14,7 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 - **GAP** 32. The user receives no event when trimming or eviction happens. `GAP` — `pkg/agent/loop.go:307`
 
-- **GAP** 33. The conversation-summary branch is never used in production because the plugin never sets `LoopRequest.Summary`. `GAP` — `pkg/plugin/plugin.go:1210`
+- **GAP** 33. The conversation-summary branch is never used in production because the plugin never sets `LoopRequest.Summary`. `GAP` — `pkg/plugin/plugin.go:1217`
 
 - **GAP** 34. Eviction summary tokens are recorded only as `base` model usage, with no dedicated counter. `GAP` — `pkg/agent/loop.go:828`
 
@@ -30,7 +30,7 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 - **GAP** 37. The `trusted` server flag is recorded on the risk result but never read by the gate. `GAP` — `pkg/mcp/risk.go:26`
 
-- **GAP** 38. No HTTP route lists or revokes saved grants; the only write path is approve-always. `GAP` — `pkg/plugin/plugin.go:1476`
+- **GAP** 38. No HTTP route lists or revokes saved grants; the only write path is approve-always. `GAP` — `pkg/plugin/plugin.go:1489`
 
 - **GAP** 39. The in-memory broker is unsafe with more than one Grafana replica; the code only logs a warning. `GAP` — `pkg/plugin/plugin.go:422`
 
@@ -84,7 +84,7 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 ## 111-sessions-runs
 
-- **GAP** 27. Nothing prevents two concurrent runs on one session; `ActiveRunID` keeps only the last ID. `GAP` — `pkg/plugin/plugin.go:1103`
+- **GAP** 27. Nothing prevents two concurrent runs on one session; `ActiveRunID` keeps only the last ID. `GAP` — `pkg/plugin/plugin.go:1110`
 
 ## 113-prompt-assembly
 
@@ -102,7 +102,7 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 ## 117-topology
 
-- **GAP** 22. The route has no cache; every request fans out to Graphiti. `GAP` — `pkg/plugin/plugin.go:1865` (no cache lookup)
+- **GAP** 22. The route has no cache; every request fans out to Graphiti. `GAP` — `pkg/plugin/plugin.go:1878` (no cache lookup)
 
 ## 118-graphiti
 
@@ -110,35 +110,35 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 ## 120-chat-ui
 
-- **ASSUMED** 6. A message sent while generating is queued, then sent after completion. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:553`
+- **ASSUMED** 6. A message sent while generating is queued, then sent after completion. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:554`
 
-- **ASSUMED** 7. The queue is cleared when the session changes. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:807`
+- **ASSUMED** 7. The queue is cleared when the session changes. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:809`
 
-- **ASSUMED** 11. Skill precedence is slash command, then explicit skill, then the `?skill=` deep link. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:551`
+- **ASSUMED** 11. Skill precedence is slash command, then explicit skill, then the `?skill=` deep link. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:552`
 
-- **ASSUMED** 13. `initialMessage` auto-sends through the `idle → creating-session → ready-to-send → sent` machine. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:826`
+- **ASSUMED** 13. `initialMessage` auto-sends through the `idle → creating-session → ready-to-send → sent` machine. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:828`
 
-- **ASSUMED** 14. A `content` event appends its text to the last assistant message and re-parses Grafana links. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:241`
+- **ASSUMED** 14. A `content` event appends its text to the last assistant message and re-parses Grafana links. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:242`
 
-- **ASSUMED** 15. `tool_call_start` inserts a running tool call keyed by event id. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:266`
+- **ASSUMED** 15. `tool_call_start` inserts a running tool call keyed by event id. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:267`
 
-- **ASSUMED** 16. `tool_call_result` clears `running` and stores either the error text or a text response. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:276`
+- **ASSUMED** 16. `tool_call_result` clears `running` and stores either the error text or a text response. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:277`
 
-- **ASSUMED** 19. `evidence` upserts by `id`. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:363`
+- **ASSUMED** 19. `evidence` upserts by `id`. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:364`
 
-- **ASSUMED** 20. `approval_request` ignores a repeated `approvalId`. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:380`
+- **ASSUMED** 20. `approval_request` ignores a repeated `approvalId`. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:381`
 
-- **ASSUMED** 26. Retry is a no-op while generating or when no user message exists. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:655`
+- **ASSUMED** 26. Retry is a no-op while generating or when no user message exists. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:657`
 
-- **ASSUMED** 27. Stop aborts the stream, calls cancel for the active run, and clears the queue. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:674`
+- **ASSUMED** 27. Stop aborts the stream, calls cancel for the active run, and clears the queue. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:676`
 
-- **ASSUMED** 28. A user abort appends `*[Generation stopped]*` to the assistant message. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:631`
+- **ASSUMED** 28. A user abort appends `*[Generation stopped]*` to the assistant message. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:633`
 
 - **ASSUMED** 32. Events with `sequence` at or below the last seen value are skipped. `ASSUMED` — `src/services/agentClient.ts:266`
 
 - **ASSUMED** 35. A failed stream reconnects up to 10 times, 1 s apart, and clears partial content first. `ASSUMED` — `src/services/agentClient.ts:423`
 
-- **ASSUMED** 37. An active run reconnects on mount or session change. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:688`
+- **ASSUMED** 37. An active run reconnects on mount or session change. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:690`
 
 - **ASSUMED** 43. A validation error blocks send and shows an "Input validation error" Alert. `ASSUMED` — `src/components/Chat/components/ChatInput/ChatInput.tsx:213`
 
@@ -228,7 +228,7 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 ## 124-telemetry
 
-- **GAP** 3. The `agent_run` span carries no `run_id` and no model attribute. `GAP` — `pkg/plugin/plugin.go:1202` sets only three attributes
+- **GAP** 3. The `agent_run` span carries no `run_id` and no model attribute. `GAP` — `pkg/plugin/plugin.go:1209` sets only three attributes
 
 - **GAP** 9. The `mcp_tool_call` span is not the parent of the MCP request. `executeTool` discards the span context, so the HTTP span parents onto `agent_run`. `GAP` — `pkg/agent/loop.go:960` drops the context that `pkg/agent/loop.go:987` passes on
 
@@ -236,9 +236,9 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 - **GAP** 17. Production gives the plugin no tracing configuration of its own. Export depends on host settings outside this repo. `GAP` — `deploy/helm/grafana-values-ask-o11y-ha.yaml:12` sets no tracing key
 
-- **ASSUMED** 23. The `user` and `login` labels both identify the same person, so each user creates two label dimensions. `ASSUMED` — `pkg/plugin/plugin.go:1241`; no test states the intent
+- **ASSUMED** 23. The `user` and `login` labels both identify the same person, so each user creates two label dimensions. `ASSUMED` — `pkg/plugin/plugin.go:1249`; no test states the intent
 
-- **ASSUMED** 24. `org_name` accepts any caller string up to 64 runes, so distinct values create unbounded series. `ASSUMED` — `pkg/plugin/metrics.go:13`; the frontend sends `bootData.user.orgName` (`src/components/Chat/hooks/useChat.ts:593`)
+- **ASSUMED** 24. `org_name` accepts any caller string up to 64 runes, so distinct values create unbounded series. `ASSUMED` — `pkg/plugin/metrics.go:13`; the frontend sends `bootData.user.orgName` (`src/components/Chat/hooks/useChat.ts:594`)
 
 - **GAP** 25. The counter writes to the process default registry. No route in this repo exposes that registry. `GAP` — `pkg/plugin/metrics.go:17`, `pkg/plugin/metrics_test.go:11`
 

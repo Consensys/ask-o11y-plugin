@@ -22,7 +22,7 @@ Every record and tool call is scoped to the org that made the request.
 | ----------------------------- | ----- | ------ | ------ | ------------------------------------------------------------------ |
 | Change plugin settings        | yes   | no     | no     | `ASSUMED` — Grafana app config is Admin-only; no plugin-side check |
 | Read the health message       | yes   | yes    | yes    | `VERIFIED` — `pkg/plugin/plugin.go:553`                            |
-| Use the configured org stores | yes   | yes    | yes    | `VERIFIED` — `pkg/plugin/plugin.go:2327`                           |
+| Use the configured org stores | yes   | yes    | yes    | `VERIFIED` — `pkg/plugin/plugin.go:2340`                           |
 
 ## Contract
 
@@ -74,11 +74,11 @@ Every record and tool call is scoped to the org that made the request.
 11. The Grafana URL resolution order is: local loopback, `GrafanaConfig.AppURL`, then the base-URL fallback. `VERIFIED` — `pkg/plugin/plugin.go:54`
 12. All HTTP clients come from `httpclient.New`, with a 30-second timeout for OAuth and 600 seconds for LLM calls. `VERIFIED` — `pkg/plugin/plugin.go:378`, `pkg/plugin/plugin.go:441`
 13. The LLM client never sets `X-Grafana-Org-Id`; the SA token is Org-1 scoped. `VERIFIED` — `pkg/agent/llm_client.go:324`
-14. `getOrgID` reads the server-populated plugin context and defaults to `1` when absent. `VERIFIED` — `pkg/plugin/plugin.go:2402`
+14. `getOrgID` reads the server-populated plugin context and defaults to `1` when absent. `VERIFIED` — `pkg/plugin/plugin.go:2415`
 15. When `orgID` is not `1`, the LLM client logs a warning and still sends the token without an org header. `VERIFIED` — `pkg/agent/llm_client.go:326`
 16. MCP calls do send `X-Grafana-Org-Id` with the caller's org. `VERIFIED` — `pkg/mcp/client.go:112`
 17. The context-first rule is tested. `VERIFIED` — test `TestGetOrgIDPrefersPluginContext`
-18. `getUserID` hashes the login; no client header can set it. `VERIFIED` — `pkg/plugin/plugin.go:2025`
+18. `getUserID` hashes the login; no client header can set it. `VERIFIED` — `pkg/plugin/plugin.go:2038`
 19. `useBuiltInMCP` with no SA token removes the built-in server and logs a warning. `VERIFIED` — `pkg/plugin/plugin.go:622`
 20. `full.yaml_` never enables `useBuiltInMCP`. `VERIFIED` — `provisioning/plugins/full.yaml_:18`
 21. `app.yaml` enables `useBuiltInMCP` for org 1. `VERIFIED` — `provisioning/plugins/app.yaml:31`
@@ -97,7 +97,7 @@ Coverage: `VERIFIED` = code pointer or test; `ASSUMED` = code suggests, no test;
 
 - No secret is read from plain `JSONData`. `VERIFIED` — `pkg/plugin/plugin.go:285`
 - The LLM request never carries `X-Grafana-Org-Id`. `VERIFIED` — `pkg/agent/llm_client.go:324`
-- Org identity comes from the plugin context, never from a client header. `VERIFIED` — `pkg/plugin/plugin.go:2360`
+- Org identity comes from the plugin context, never from a client header. `VERIFIED` — `pkg/plugin/plugin.go:2373`
 - `useBuiltInMCP: true` never appears in `provisioning/plugins/full.yaml_`. `VERIFIED` — `provisioning/plugins/full.yaml_:18`
 
 ## Failure Modes

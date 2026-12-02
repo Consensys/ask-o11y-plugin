@@ -23,8 +23,8 @@ Admin and Editor keep full access.
 | List MCP tools | yes | yes | yes, read-only only | `pkg/plugin/plugin.go:752` |
 | Call a read-only tool | yes | yes | yes | `pkg/rbac/rbac.go:16` |
 | Call a mutating or unannotated tool | yes | yes | no | `pkg/plugin/plugin.go:857` |
-| Approve a pending tool call | yes | yes | no | `pkg/plugin/plugin.go:1531` |
-| Read skill content with `?include=content` | yes | no | no | `pkg/plugin/plugin.go:1725` |
+| Approve a pending tool call | yes | yes | no | `pkg/plugin/plugin.go:1544` |
+| Read skill content with `?include=content` | yes | no | no | `pkg/plugin/plugin.go:1793` |
 
 ## Contract
 
@@ -82,7 +82,7 @@ Admin and Editor keep full access.
 24. The conversion therefore relies on the caller filtering first, which `loop.go` does. `VERIFIED` — `pkg/agent/loop.go:161`
 25. The raw JSON-RPC `/mcp` route is not registered, so it cannot bypass RBAC. `VERIFIED` — test `TestRawMCPRouteIsNotRegistered`
 26. `GET /api/mcp/tools` rejects any other method with 405. `VERIFIED` — `pkg/plugin/plugin.go:730`
-27. Reading or cancelling a run depends on ownership, not on the role. `VERIFIED` — `pkg/plugin/plugin.go:1341`
+27. Reading or cancelling a run depends on ownership, not on the role. `VERIFIED` — `pkg/plugin/plugin.go:1354`
 
 Coverage: `VERIFIED` = code pointer or test; `ASSUMED` = code suggests, no test; `GAP` = missing or contradictory.
 

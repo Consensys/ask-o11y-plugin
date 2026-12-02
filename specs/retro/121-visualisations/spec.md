@@ -24,7 +24,7 @@ Datasource access is Grafana's own permission model. This code adds no role chec
 ### SSE events
 | Event | Payload fields | Evidence |
 |---|---|---|
-| — | visualisation consumes no SSE event; it reads `content` text | `src/components/Chat/hooks/useChat.ts:237` |
+| — | visualisation consumes no SSE event; it reads `content` text | `src/components/Chat/hooks/useChat.ts:238` |
 ### Configuration keys
 | Key | Location | Default | Evidence |
 |---|---|---|---|
