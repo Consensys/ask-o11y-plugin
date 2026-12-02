@@ -2,11 +2,11 @@ import React from 'react';
 import { Select } from '@grafana/ui';
 import type { ReasoningEffort } from '../../../../services/llmModels';
 
-const OPTIONS: Array<{ label: string; value: ReasoningEffort; description: string }> = [
-  { label: 'Default', value: 'default', description: 'Use the provider default' },
-  { label: 'Low', value: 'low', description: 'Little or no extended thinking' },
-  { label: 'Medium', value: 'medium', description: 'Balanced reasoning budget' },
-  { label: 'High', value: 'high', description: 'Largest reasoning budget' },
+const OPTIONS: Array<{ label: string; value: ReasoningEffort }> = [
+  { label: 'Default', value: 'default' },
+  { label: 'Low', value: 'low' },
+  { label: 'Medium', value: 'medium' },
+  { label: 'High', value: 'high' },
 ];
 
 export interface ReasoningEffortSelectProps {
@@ -25,11 +25,7 @@ export function ReasoningEffortSelect({ value, disabled, onChange }: ReasoningEf
     <div data-testid="chat-reasoning-effort">
       <Select<ReasoningEffort>
         aria-label="Reasoning effort"
-        options={OPTIONS.map(({ label, description, value: optionValue }) => ({
-          label,
-          value: optionValue,
-          description,
-        }))}
+        options={OPTIONS}
         value={value}
         disabled={disabled}
         width={13}
