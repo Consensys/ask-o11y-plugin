@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,6 +58,21 @@ type ChatSession struct {
 	PromptTokens     int64 `json:"promptTokens"`
 	CompletionTokens int64 `json:"completionTokens"`
 	TotalTokens      int64 `json:"totalTokens"`
+}
+
+// CancelledRunMarker explains a transcript whose run stopped before it
+// answered. The live client renders the same text on abort; persisting it means
+// a reload or a shared view does not read as a hung conversation.
+const CancelledRunMarker = "*[Generation stopped]*"
+
+// withCancelledMarker labels an assistant message left empty by a cancelled
+// run. A message that already has content (partial prose) keeps it.
+func withCancelledMarker(msg SessionMessage, cancelled bool) SessionMessage {
+	if !cancelled || strings.TrimSpace(msg.Content) != "" {
+		return msg
+	}
+	msg.Content = CancelledRunMarker
+	return msg
 }
 
 // SessionStatsDelta carries the per-run increments applied to a session's

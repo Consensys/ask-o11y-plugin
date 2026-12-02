@@ -1302,6 +1302,7 @@ func (p *Plugin) consumeAgentEvents(runID, sessionID string, userID int64, userL
 	orgStr := fmt.Sprintf("%d", orgID)
 	orgName = sanitizeOrgNameLabel(orgName)
 
+	runCancelled := false
 	switch lastEvent.Type {
 	case "done":
 		p.runStore.FinishRun(runID, RunStatusCompleted, "")
@@ -1340,16 +1341,20 @@ func (p *Plugin) consumeAgentEvents(runID, sessionID string, userID int64, userL
 		p.runCancelsMu.Unlock()
 
 		if !stillCancellable {
+			runCancelled = true
 			p.runStore.FinishRun(runID, RunStatusCancelled, "run cancelled by user")
 		} else {
 			p.runStore.FinishRun(runID, RunStatusFailed, "agent terminated without producing events")
 		}
 	default:
+		// No done and no error event: the loop returned early, which in practice
+		// is a cancelled context (the client called /cancel).
+		runCancelled = true
 		p.runStore.FinishRun(runID, RunStatusCancelled, "")
 	}
 
 	if sessionID != "" {
-		assistantMsg := reconstructAssistantMessage(allEvents)
+		assistantMsg := withCancelledMarker(reconstructAssistantMessage(allEvents), runCancelled)
 		if err := p.sessionStore.AppendMessages(sessionID, userID, orgID, []SessionMessage{assistantMsg}); err != nil {
 			p.logger.Warn("Failed to append assistant message to session", "error", err, "sessionId", sessionID)
 		}
