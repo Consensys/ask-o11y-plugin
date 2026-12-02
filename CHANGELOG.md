@@ -5,6 +5,18 @@ All notable changes to the Ask O11y Grafana plugin will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.1](https://github.com/Consensys/ask-o11y-plugin/compare/v0.8.0...v0.8.1) (2026-12-02)
+
+
+### Features
+
+* **chat:** pick a reasoning effort beside the model selector ([#290](https://github.com/Consensys/ask-o11y-plugin/issues/290)) ([e488935](https://github.com/Consensys/ask-o11y-plugin/commit/e488935))
+
+### Bug Fixes
+
+* **agent:** explain an oversized read_artifact response ([#291](https://github.com/Consensys/ask-o11y-plugin/issues/291)) ([6ed0fef](https://github.com/Consensys/ask-o11y-plugin/commit/6ed0fef))
+
+
 ## [0.8.0](https://github.com/Consensys/ask-o11y-plugin/compare/v0.7.0...v0.8.0) (2026-12-02)
 
 
