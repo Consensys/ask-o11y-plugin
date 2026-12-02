@@ -154,9 +154,16 @@ func TestReadArtifactTooLarge(t *testing.T) {
 	if !isError {
 		t.Fatalf("an oversized single item must be an error, got %q", tail(got, 120))
 	}
-	want := "read_artifact result too large (1 items). Refine the expression or set limit."
-	if got != want {
-		t.Errorf("got %q, want %q", got, want)
+	for _, part := range []string{
+		"read_artifact result too large: the first item is about",
+		"over the 4000-token budget",
+		"The artifact root is an array of 1 item",
+		"Use .[] to page an array, a slice (.[0:20]) or a deeper path (.field)",
+		"raise limit up to 8000",
+	} {
+		if !strings.Contains(got, part) {
+			t.Errorf("got %q, missing %q", tail(got, 200), part)
+		}
 	}
 }
 
@@ -183,4 +190,17 @@ func tail(s string, n int) string {
 		return s
 	}
 	return "..." + s[len(s)-n:]
+}
+
+func TestReadArtifact_TooLargeNamesTheObjectKeys(t *testing.T) {
+	payload := `{"data":{"result":[` + strings.Repeat(`{"x":"`+strings.Repeat("y", 30_000)+`"},`, 3) + `{}]},"status":"success"}`
+	store := readArtifactFixture(t, payload)
+
+	got, isError := callReadArtifact(t, store, `{"id":"a1","jq":"."}`)
+	if !isError {
+		t.Fatalf("oversized object read must be an error, got %q", tail(got, 120))
+	}
+	if !strings.Contains(got, "The artifact root is an object with keys: data, status") {
+		t.Errorf("got %q, want the object keys in the message", tail(got, 200))
+	}
 }

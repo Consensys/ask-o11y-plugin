@@ -92,9 +92,13 @@ func (a *AgentLoop) executeReadArtifact(tc ToolCall, req LoopRequest) (content s
 	values := evalJQOps(ops, root)
 	out, shown := renderArtifactValues(values, maxTokens)
 	if shown == 0 && len(values) > 0 {
-		// Not even one item fits: raising limit cannot help beyond the ceiling,
-		// so the expression must be narrowed.
-		return fmt.Sprintf("read_artifact result too large (%d items). Refine the expression or set limit.", len(values)), true, "tool"
+		// Not even one item fits. Say how big it is and what the artifact looks
+		// like, so the next call is a slice or a deeper path instead of a guess.
+		cost := EstimateTokens(marshalCompact(values[0]))
+		return fmt.Sprintf(
+			"read_artifact result too large: the first item is about %d tokens, over the %d-token budget. %s. Use .[] to page an array, a slice (.[0:20]) or a deeper path (.field), or raise limit up to %d.",
+			cost, maxTokens, artifactShapeHint(root), readArtifactMaxTokensCeiling,
+		), true, "tool"
 	}
 	if shown < len(values) {
 		out += fmt.Sprintf("\n[NOTICE: %d of %d items shown. Narrow the expression or set limit.]", shown, len(values))
@@ -358,6 +362,31 @@ func iterateValue(v any) []any {
 
 // renderArtifactValues serializes values one per line until the token budget is
 // spent, and reports how many were shown.
+// artifactShapeHint names the artifact's top level so a too-large read can tell
+// the model which expression would narrow it.
+func artifactShapeHint(root any) string {
+	switch typed := root.(type) {
+	case []any:
+		unit := "items"
+		if len(typed) == 1 {
+			unit = "item"
+		}
+		return fmt.Sprintf("The artifact root is an array of %d %s", len(typed), unit)
+	case map[string]any:
+		keys := make([]string, 0, len(typed))
+		for key := range typed {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		if len(keys) > 8 {
+			keys = keys[:8]
+		}
+		return fmt.Sprintf("The artifact root is an object with keys: %s", strings.Join(keys, ", "))
+	default:
+		return "The artifact is plain text"
+	}
+}
+
 func renderArtifactValues(values []any, maxTokens int) (string, int) {
 	var b strings.Builder
 	used, shown := 0, 0
