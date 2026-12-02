@@ -3,6 +3,7 @@ import { useTheme2 } from '@grafana/ui';
 import type { ChatMessage, ContentSection } from '../../types';
 import { deriveEvidence, EvidenceItem } from './deriveEvidence';
 import { FinalReportCard } from '../FinalReportCard/FinalReportCard';
+import { ChatMarkdown } from '../ChatMessage/ChatMarkdown';
 import { GraphRenderer } from '../GraphRenderer/GraphRenderer';
 import { LogsRenderer } from '../LogsRenderer/LogsRenderer';
 import { TracesRenderer } from '../TracesRenderer/TracesRenderer';
@@ -32,7 +33,28 @@ function EvidenceBody({ item }: { item: EvidenceItem }): React.ReactElement {
   const theme = useTheme2();
 
   if (item.kind === 'report') {
-    return <FinalReportCard report={item.report} />;
+    // The card only renders for RCA reports (hypotheses or validation). A plain
+    // chat report still needs its verdict and summary on the canvas.
+    const hasCard = Boolean(item.report.hypotheses?.length || item.report.validation);
+    if (hasCard) {
+      return <FinalReportCard report={item.report} />;
+    }
+    return (
+      <div className="space-y-2 text-sm text-primary">
+        {item.report.verdict && <div className="font-medium">{item.report.verdict}</div>}
+        {item.report.summary && <ChatMarkdown content={item.report.summary} />}
+        {item.report.nextSteps && item.report.nextSteps.length > 0 && (
+          <div>
+            <div className="font-medium">Next steps</div>
+            <ul className="list-disc pl-5 text-secondary">
+              {item.report.nextSteps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    );
   }
 
   if (item.kind === 'panel') {

@@ -4,7 +4,13 @@ import { EvidencePanel } from './EvidencePanel';
 import type { ChatMessage } from '../../types';
 
 jest.mock('../FinalReportCard/FinalReportCard', () => ({
-  FinalReportCard: ({ report }: { report: { summary: string } }) => <div data-testid="mock-report">{report.summary}</div>,
+  // Mirrors the real component: it only renders for RCA reports.
+  FinalReportCard: ({ report }: { report: { summary: string; hypotheses?: unknown[]; validation?: unknown } }) =>
+    report.hypotheses?.length || report.validation ? <div data-testid="mock-report">{report.summary}</div> : null,
+}));
+
+jest.mock('../ChatMessage/ChatMarkdown', () => ({
+  ChatMarkdown: ({ content }: { content: string }) => <div data-testid="mock-markdown">{content}</div>,
 }));
 
 jest.mock('../GraphRenderer/GraphRenderer', () => ({
@@ -40,7 +46,8 @@ describe('EvidencePanel', () => {
 
     const body = screen.getByTestId('evidence-body');
     expect(body).toHaveAttribute('data-evidence-key', 'report:0:0');
-    expect(screen.getByTestId('mock-report')).toHaveTextContent('first report');
+    // A plain report has no RCA card, so its summary renders directly.
+    expect(screen.getByTestId('mock-markdown')).toHaveTextContent('first report');
     expect(screen.queryByTestId('mock-graph')).not.toBeInTheDocument();
   });
 
