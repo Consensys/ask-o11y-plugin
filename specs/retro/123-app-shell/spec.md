@@ -67,7 +67,7 @@ Configuration is gated twice: the nav entry requires role `Admin`, and the actio
 1. The plugin registers one root page and one config page with id `configuration`. `VERIFIED` — `src/module.tsx:32`
 2. Both entries load lazily, behind a Suspense fallback. `VERIFIED` — `src/module.tsx:9`
 3. Each entry has an error boundary titled "Application Error" or "Configuration Error". `VERIFIED` — `src/module.tsx:14`
-4. Both entries render inside `PluginRoot`, which supplies the Grafana theme. `VERIFIED` — `src/module.tsx:15`
+4. Both entries render inside `PluginRoot`, which supplies the Grafana theme. `VERIFIED` — `src/module.tsx:20`
 5. `/shared/:shareId` renders `SharedSession`; every other path renders `Home`. `VERIFIED` — `src/components/App/App.tsx:33`
 6. `App` shows `AppLoader` until i18n init resolves, and swallows an i18n failure. `VERIFIED` — `src/components/App/App.tsx:27`
 7. Plugin settings come from `props.meta.jsonData`. `VERIFIED` — `src/components/App/App.tsx:10`

@@ -112,7 +112,7 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 - **ASSUMED** 6. A message sent while generating is queued, then sent after completion. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:553`
 
-- **ASSUMED** 7. The queue is cleared when the session changes. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:781`
+- **ASSUMED** 7. The queue is cleared when the session changes. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:807`
 
 - **ASSUMED** 11. Skill precedence is slash command, then explicit skill, then the `?skill=` deep link. `ASSUMED` — `src/components/Chat/hooks/useChat.ts:551`
 
