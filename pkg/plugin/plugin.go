@@ -972,6 +972,13 @@ func (p *Plugin) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	reasoningEffort, ok := parseReasoningEffort(req.ReasoningEffort)
+	if !ok {
+		http.Error(w, "Invalid reasoningEffort; supported values are 'low', 'medium' and 'high'", http.StatusBadRequest)
+		return
+	}
+	req.ReasoningEffort = reasoningEffort
+
 	cfg := backend.GrafanaConfigFromContext(r.Context())
 	if cfg == nil {
 		p.logger.Error("Grafana configuration not available in request context")
@@ -1210,6 +1217,7 @@ func (p *Plugin) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 		ContextLimits:      contextLimitsFromSettings(p.settings),
 		MaxIterations:      maxIterations,
 		Model:              effectiveRunModel,
+		ReasoningEffort:    req.ReasoningEffort,
 		AllowModelFallback: (modelSource == "auto" || modelSource == "skill") && effectiveRunModel == "large",
 		ConversationType:   req.Type,
 		RunID:              runID,

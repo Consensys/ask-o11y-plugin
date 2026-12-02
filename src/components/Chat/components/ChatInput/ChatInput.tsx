@@ -7,9 +7,9 @@ import { ValidationService } from '../../../../services/validation';
 import { getHoverButtonStyle } from '../../../../theme';
 import { testIds } from '../../../testIds';
 import type { SkillCommand } from '../../../../services/skillsClient';
-import { EffortPicker, ModePicker } from './ModePicker';
+import { ModePicker } from './ModePicker';
 import { ContextPicker } from './ContextPicker';
-import type { ChatEffort, ChatMode } from './composerModes';
+import type { ChatMode } from './composerModes';
 import type { ContextAttachment } from './contextSources';
 
 const TEXTAREA_MAX_ROWS = 25;
@@ -30,9 +30,6 @@ interface ChatInputProps {
   /** Composer mode: Chat, Investigate, Dashboard or Learn. */
   mode?: ChatMode;
   onModeChange?: (mode: ChatMode) => void;
-  /** Composer effort: Fast or Deep. */
-  effort?: ChatEffort;
-  onEffortChange?: (effort: ChatEffort) => void;
   /** Context attached with `@`, rendered as removable chips. */
   attachments?: ContextAttachment[];
   onAttachmentsChange?: (attachments: ContextAttachment[]) => void;
@@ -63,8 +60,6 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
       skillCommands = [],
       mode = 'chat',
       onModeChange,
-      effort = 'fast',
-      onEffortChange,
       attachments = [],
       onAttachmentsChange,
     },
@@ -358,12 +353,9 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                 ))}
               </div>
             )}
-            {(onModeChange || onEffortChange) && (
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <div className="flex items-center gap-2">
-                  {onEffortChange && <EffortPicker effort={effort} onEffortChange={onEffortChange} />}
-                </div>
-                {onModeChange && <ModePicker mode={mode} onModeChange={onModeChange} />}
+            {onModeChange && (
+              <div className="flex flex-wrap items-center justify-end gap-2 mb-2">
+                <ModePicker mode={mode} onModeChange={onModeChange} />
               </div>
             )}
 

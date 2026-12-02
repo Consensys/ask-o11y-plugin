@@ -7,6 +7,8 @@ export interface AgentRunRequest {
   skills?: string[];
   sessionId?: string;
   model?: 'base' | 'large';
+  /** Sent as reasoning_effort; omitted when the provider default is used. */
+  reasoningEffort?: 'low' | 'medium' | 'high';
 
   orgId?: string;
   orgName?: string;

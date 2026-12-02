@@ -21,6 +21,19 @@ func parseAgentModelParam(r *http.Request) (string, bool) {
 	}
 }
 
+// parseReasoningEffort normalises the composer's reasoning effort. An empty or
+// "default" value means "let the provider decide", so the field is omitted.
+func parseReasoningEffort(value string) (string, bool) {
+	switch normalized := strings.ToLower(strings.TrimSpace(value)); normalized {
+	case "", "default":
+		return "", true
+	case "low", "medium", "high":
+		return normalized, true
+	default:
+		return "", false
+	}
+}
+
 func persistSessionModel(store SessionStoreInterface, sessionID string, userID, orgID int64, model string) error {
 	return store.UpdateSession(sessionID, userID, orgID, SessionUpdate{Model: &model})
 }

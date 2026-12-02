@@ -32,8 +32,6 @@ function useChatInterface(model: ChatInterfaceScene): ChatInterfaceProps {
     onFollowUpPick: state.onFollowUpPick,
     mode: state.mode,
     onModeChange: state.onModeChange,
-    effort: state.effort,
-    onEffortChange: state.onEffortChange,
     attachments: state.attachments,
     onAttachmentsChange: state.onAttachmentsChange,
     skillCommands: state.skillCommands,
@@ -75,8 +73,6 @@ function ChatInterfaceRenderer({ model }: SceneComponentProps<ChatInterfaceScene
     onFollowUpPick,
     mode,
     onModeChange,
-    effort,
-    onEffortChange,
     attachments,
     onAttachmentsChange,
     skillCommands,
@@ -152,8 +148,6 @@ function ChatInterfaceRenderer({ model }: SceneComponentProps<ChatInterfaceScene
                 skillCommands={skillCommands}
                 mode={mode}
                 onModeChange={onModeChange}
-                effort={effort}
-                onEffortChange={onEffortChange}
                 attachments={attachments}
                 onAttachmentsChange={onAttachmentsChange}
               />
@@ -180,8 +174,6 @@ function ChatInterfaceRenderer({ model }: SceneComponentProps<ChatInterfaceScene
                 skillCommands={skillCommands}
                 mode={mode}
                 onModeChange={onModeChange}
-                effort={effort}
-                onEffortChange={onEffortChange}
                 attachments={attachments}
                 onAttachmentsChange={onAttachmentsChange}
               />

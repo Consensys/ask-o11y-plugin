@@ -3,6 +3,9 @@ import { withSubpath } from '../utils/subpath';
 export type LLMModel = 'base' | 'large';
 export type LLMModelSelection = 'auto' | LLMModel;
 
+/** Reasoning budget sent to the provider as `reasoning_effort`. */
+export type ReasoningEffort = 'default' | 'low' | 'medium' | 'high';
+
 export interface LLMModelOption {
   value: LLMModelSelection;
   label: string;

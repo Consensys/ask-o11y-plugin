@@ -466,23 +466,18 @@ describe('composer mode, effort and context', () => {
     expect(onModeChange).toHaveBeenLastCalledWith('chat');
   });
 
-  it('reports the effort the user picks', () => {
-    const onEffortChange = jest.fn();
-    render(<ChatInput {...baseProps} effort="fast" onEffortChange={onEffortChange} />);
+  it('has one model control: no effort picker next to the model selector', () => {
+    render(<ChatInput {...baseProps} mode="chat" onModeChange={jest.fn()} />);
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Deep' }));
-    expect(onEffortChange).toHaveBeenCalledWith('deep');
+    expect(screen.queryByRole('radiogroup', { name: 'Reasoning effort' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Deep' })).not.toBeInTheDocument();
   });
 
-  it('highlights the selected mode and effort with a filled pill', () => {
-    render(
-      <ChatInput {...baseProps} mode="investigate" effort="deep" onModeChange={jest.fn()} onEffortChange={jest.fn()} />
-    );
+  it('highlights the selected mode with a filled pill', () => {
+    render(<ChatInput {...baseProps} mode="investigate" onModeChange={jest.fn()} />);
 
     expect(screen.getByRole('radio', { name: 'Investigate' })).toHaveStyle({ backgroundColor: '#3871dc' });
-    expect(screen.getByRole('radio', { name: 'Deep' })).toHaveStyle({ backgroundColor: '#3871dc' });
     expect(screen.getByRole('radio', { name: 'Chat' })).not.toHaveStyle({ backgroundColor: '#3871dc' });
-    expect(screen.getByRole('radio', { name: 'Fast' })).not.toHaveStyle({ backgroundColor: '#3871dc' });
   });
 
   it('enables send when only context is attached', () => {
@@ -517,18 +512,15 @@ describe('composer mode, effort and context', () => {
 });
 
 describe('buildRunOverrides', () => {
-  it('maps modes to skills and effort to the model slot', () => {
-    expect(buildRunOverrides({ mode: 'investigate', effort: 'fast', selectedModel: 'auto' })).toEqual({
+  it('maps the mode to a skill and passes the selector model through', () => {
+    expect(buildRunOverrides({ mode: 'investigate', selectedModel: 'auto' })).toEqual({
       skill: 'investigating-alerts',
-      model: 'base',
+      model: 'auto',
     });
-    expect(buildRunOverrides({ mode: 'dashboard', effort: 'fast', selectedModel: 'auto' }).skill).toBe(
-      'building-dashboards'
-    );
-    expect(buildRunOverrides({ mode: 'learn', effort: 'fast', selectedModel: 'auto' }).skill).toBeUndefined();
-    expect(buildRunOverrides({ mode: 'chat', effort: 'fast', selectedModel: 'auto' }).skill).toBeUndefined();
-    expect(buildRunOverrides({ mode: 'chat', effort: 'deep', selectedModel: 'auto' }).model).toBe('large');
-    expect(buildRunOverrides({ mode: 'chat', effort: 'deep', selectedModel: 'base' }).model).toBe('base');
+    expect(buildRunOverrides({ mode: 'dashboard', selectedModel: 'auto' }).skill).toBe('building-dashboards');
+    expect(buildRunOverrides({ mode: 'learn', selectedModel: 'auto' }).skill).toBeUndefined();
+    expect(buildRunOverrides({ mode: 'chat', selectedModel: 'auto' }).skill).toBeUndefined();
+    expect(buildRunOverrides({ mode: 'chat', selectedModel: 'large' }).model).toBe('large');
   });
 });
 
