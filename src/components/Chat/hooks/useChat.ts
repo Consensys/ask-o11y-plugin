@@ -62,7 +62,8 @@ export function useChat(
   initialMessageType?: 'chat' | 'investigation' | 'performance',
   selectedModel: LLMModelSelection = 'auto',
   initialSkill?: string,
-  skillNames: string[] = []
+  skillNames: string[] = [],
+  reasoningEffort: 'default' | 'low' | 'medium' | 'high' = 'default'
 ) {
   const orgId = String(config.bootData.user.orgId || '1');
 
@@ -591,6 +592,7 @@ export function useChat(
         skills: runSkill ? [runSkill] : undefined,
         sessionId: sessionManager.currentSessionId || undefined,
         model: runModel,
+        reasoningEffort: reasoningEffort === 'default' ? undefined : reasoningEffort,
         orgId,
         orgName: config.bootData.user.orgName || '',
         scopeOrgId: config.bootData.user.orgName || '',

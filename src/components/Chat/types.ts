@@ -1,6 +1,6 @@
 import type { Query } from './utils/promqlParser';
 import type { SkillCommand } from '../../services/skillsClient';
-import type { ChatEffort, ChatMode } from './components/ChatInput/composerModes';
+import type { ChatMode } from './components/ChatInput/composerModes';
 import type { ContextAttachment } from './components/ChatInput/contextSources';
 
 /** Content item from MCP tool response */
@@ -145,9 +145,6 @@ export interface ChatInterfaceProps {
   /** Composer mode and its skill. */
   mode?: ChatMode;
   onModeChange?: (mode: ChatMode) => void;
-  /** Composer effort and its model slot. */
-  effort?: ChatEffort;
-  onEffortChange?: (effort: ChatEffort) => void;
   /** Context attached with `@`, rendered as chips. */
   attachments?: ContextAttachment[];
   onAttachmentsChange?: (attachments: ContextAttachment[]) => void;

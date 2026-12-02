@@ -422,3 +422,38 @@ describe('useChat queued messages', () => {
     );
   });
 });
+
+describe('useChat reasoning effort', () => {
+  const runAgentDetachedMock = runAgentDetached as jest.MockedFunction<typeof runAgentDetached>;
+  const reconnectToAgentRunMock = reconnectToAgentRun as jest.MockedFunction<typeof reconnectToAgentRun>;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    runAgentDetachedMock.mockResolvedValue({ runId: 'run-e1', sessionId: 'sess-e1', status: 'running' });
+    reconnectToAgentRunMock.mockImplementation(async () => {});
+  });
+
+  it('sends the picked reasoning effort with the run', async () => {
+    const { result } = renderHook(() =>
+      useChat({}, null, jest.fn(), undefined, false, undefined, undefined, 'auto', undefined, [], 'high')
+    );
+
+    await act(async () => {
+      await result.current.sendMessage('think hard');
+    });
+
+    expect(runAgentDetachedMock).toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: 'high' }));
+  });
+
+  it('omits the effort when the provider default is selected', async () => {
+    const { result } = renderHook(() =>
+      useChat({}, null, jest.fn(), undefined, false, undefined, undefined, 'auto', undefined, [], 'default')
+    );
+
+    await act(async () => {
+      await result.current.sendMessage('plain');
+    });
+
+    expect(runAgentDetachedMock).toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: undefined }));
+  });
+});

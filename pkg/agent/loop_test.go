@@ -2131,3 +2131,43 @@ func TestAgentLoop_EmptyFinalAnswerNudgedOnceThenFallback(t *testing.T) {
 		})
 	}
 }
+
+func TestAgentLoop_ForwardsReasoningEffort(t *testing.T) {
+	cases := []struct {
+		effort string
+		want   bool
+	}{
+		{effort: "high", want: true},
+		{effort: "", want: false},
+	}
+
+	for _, tc := range cases {
+		var bodies [][]byte
+		var mu sync.Mutex
+		loop, serverURL, cleanup := setupTestLoop(t, []ChatCompletionResponse{textOnlyResponse("1", "done")})
+		loop.llmClient = recordingClient(t, &mu, &bodies, serverURL)
+
+		eventCh := make(chan SSEEvent, 16)
+		go loop.Run(context.Background(), LoopRequest{
+			Messages:        []Message{{Role: "user", Content: "hi"}},
+			GrafanaURL:      serverURL,
+			AuthToken:       "test-token",
+			ReasoningEffort: tc.effort,
+		}, eventCh)
+		_ = collectEvents(eventCh)
+		cleanup()
+
+		mu.Lock()
+		if len(bodies) == 0 {
+			mu.Unlock()
+			t.Fatalf("effort %q: no LLM request captured", tc.effort)
+		}
+		body := string(bodies[0])
+		mu.Unlock()
+
+		has := strings.Contains(body, `"reasoning_effort":"high"`)
+		if has != tc.want {
+			t.Fatalf("effort %q: reasoning_effort present = %v, want %v; body=%s", tc.effort, has, tc.want, body)
+		}
+	}
+}

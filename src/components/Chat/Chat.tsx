@@ -19,7 +19,8 @@ import { SidePanel } from './components/SidePanel/SidePanel';
 import { useNarrowWorkspace, WorkspaceLayout } from './components/Workspace/WorkspaceLayout';
 import { WorkspacePane, WorkspacePaneTab } from './components/Workspace/WorkspacePane';
 import { EvidencePanel } from './components/Evidence/EvidencePanel';
-import { buildRunOverrides, ChatEffort, ChatMode, composeRunMessage } from './components/ChatInput/composerModes';
+import { ReasoningEffortSelect } from './components/ModelSelector/ReasoningEffortSelect';
+import { buildRunOverrides, ChatMode, composeRunMessage } from './components/ChatInput/composerModes';
 import type { ContextAttachment } from './components/ChatInput/contextSources';
 import { ChatInputRef } from './components/ChatInput/ChatInput';
 import { ChatErrorBoundary } from '../ErrorBoundary';
@@ -32,6 +33,7 @@ import {
   listLLMModelOptions,
   type LLMModelOption,
   type LLMModelSelection,
+  type ReasoningEffort,
 } from '../../services/llmModels';
 import { listSkills, toSkillCommands, type SkillCommand } from '../../services/skillsClient';
 
@@ -65,8 +67,8 @@ function ChatComponent({
   const [selectedModel, setSelectedModel] = useState<LLMModelSelection>('auto');
   const [skillCommands, setSkillCommands] = useState<SkillCommand[]>([]);
   const [mode, setMode] = useState<ChatMode>('chat');
-  const [effort, setEffort] = useState<ChatEffort>('fast');
   const [attachments, setAttachments] = useState<ContextAttachment[]>([]);
+  const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>('default');
   const [pendingContextPrefix, setPendingContextPrefix] = useState<string | undefined>(contextPrefix);
   const narrow = useNarrowWorkspace();
 
@@ -117,7 +119,7 @@ function ChatComponent({
 
   const skillNames = useMemo(() => skillCommands.map((command) => command.name), [skillCommands]);
 
-  const runOverrides = buildRunOverrides({ mode, effort, selectedModel });
+  const runOverrides = buildRunOverrides({ mode, selectedModel });
 
   const {
     chatHistory,
@@ -144,7 +146,8 @@ function ChatComponent({
     initialMessageType,
     runOverrides.model,
     initialSkill,
-    skillNames
+    skillNames,
+    reasoningEffort
   );
 
   const chatInputRef = useRef<ChatInputRef>(null);
@@ -244,13 +247,26 @@ function ChatComponent({
       chatContainerRef,
       chatInputRef,
       bottomSpacerRef,
-      leftSlot: hasMessages ? (
-        <div className="flex items-center gap-2">
-          <NewChatButton onConfirm={clearChat} isGenerating={isGenerating} />
-          {modelSelector}
+      leftSlot: (
+        <div className="flex items-end gap-2">
+          {hasMessages && <NewChatButton onConfirm={clearChat} isGenerating={isGenerating} />}
+          {modelSelector && (
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[10px] uppercase tracking-wide text-secondary">Model</span>
+              {modelSelector}
+            </div>
+          )}
+          {!readOnly && (
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[10px] uppercase tracking-wide text-secondary">Reasoning</span>
+              <ReasoningEffortSelect
+                value={reasoningEffort}
+                disabled={isGenerating}
+                onChange={setReasoningEffort}
+              />
+            </div>
+          )}
         </div>
-      ) : (
-        modelSelector
       ),
       rightSlot: (
         <div className="flex items-center gap-1">
@@ -265,8 +281,6 @@ function ChatComponent({
       onFollowUpPick: (text: string) => handleSuggestionClick(text),
       mode,
       onModeChange: setMode,
-      effort,
-      onEffortChange: setEffort,
       attachments,
       onAttachmentsChange: setAttachments,
       queuedMessageCount: messageQueue.length,
@@ -289,6 +303,7 @@ function ChatComponent({
       bottomSpacerRef,
       hasMessages,
       modelSelector,
+      reasoningEffort,
       skillCommands,
       graphitiEnabled,
       clearChat,
@@ -297,7 +312,6 @@ function ChatComponent({
       handleSuggestionClick,
       messageQueue.length,
       mode,
-      effort,
       attachments,
       stopGeneration,
       resolveApproval,

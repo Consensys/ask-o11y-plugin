@@ -71,6 +71,8 @@ type LoopRequest struct {
 	Model              string
 	AllowModelFallback bool
 	ConversationType   string
+	// ReasoningEffort is forwarded to the provider as reasoning_effort.
+	ReasoningEffort string
 
 	// ContextLimits carries the admin-configurable context-window knobs (trim
 	// caps, eviction threshold, eviction summarization on/off). Zero value
@@ -354,6 +356,7 @@ func (a *AgentLoop) Run(ctx context.Context, req LoopRequest, eventCh chan<- SSE
 			Messages:            callMessages,
 			Tools:               openAITools,
 			MaxCompletionTokens: callBudget,
+			ReasoningEffort:     req.ReasoningEffort,
 		}
 		resp, effectiveModel, err := a.chatCompletionWithFallback(ctx, llmReq, req)
 		if err != nil {

@@ -41,6 +41,11 @@ type ChatCompletionRequest struct {
 	Stream              bool           `json:"stream,omitempty"`
 	StreamOptions       *StreamOptions `json:"stream_options,omitempty"`
 	MaxCompletionTokens int            `json:"max_completion_tokens,omitempty"`
+	// ReasoningEffort is forwarded to grafana-llm-app as reasoning_effort. The
+	// app passes it through to the provider, which maps it to its own thinking
+	// budget (OpenAI low/medium/high, LiteLLM for Gemini and others). Providers
+	// without a reasoning budget ignore it.
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 }
 
 // StreamOptions.IncludeUsage requests a final usage-bearing chunk on an
@@ -207,12 +212,15 @@ type RunRequest struct {
 	// set it here, so the prompt template quotes a name instead of the whole
 	// message. Empty keeps the legacy behaviour: derive the name from
 	// Message.
-	AlertName  string   `json:"alertName,omitempty"`
-	Type       string   `json:"type,omitempty"`
-	Skills     []string `json:"skills,omitempty"`
-	SessionID  string   `json:"sessionId,omitempty"`
-	OrgName    string   `json:"orgName,omitempty"`
-	ScopeOrgID string   `json:"scopeOrgId,omitempty"`
+	AlertName string   `json:"alertName,omitempty"`
+	Type      string   `json:"type,omitempty"`
+	Skills    []string `json:"skills,omitempty"`
+	// ReasoningEffort is "low", "medium" or "high"; empty leaves the provider
+	// default.
+	ReasoningEffort string `json:"reasoningEffort,omitempty"`
+	SessionID       string `json:"sessionId,omitempty"`
+	OrgName         string `json:"orgName,omitempty"`
+	ScopeOrgID      string `json:"scopeOrgId,omitempty"`
 }
 
 // RunStartedSkill is one skill active for the run, surfaced in the

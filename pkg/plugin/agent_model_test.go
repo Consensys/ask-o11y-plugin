@@ -72,3 +72,23 @@ func TestShouldPersistAutoModel(t *testing.T) {
 		}
 	}
 }
+
+func TestParseReasoningEffort(t *testing.T) {
+	valid := map[string]string{
+		"":        "",
+		"default": "",
+		"low":     "low",
+		"MEDIUM":  "medium",
+		" high ":  "high",
+	}
+	for input, want := range valid {
+		got, ok := parseReasoningEffort(input)
+		if !ok || got != want {
+			t.Fatalf("parseReasoningEffort(%q) = (%q, %v), want (%q, true)", input, got, ok, want)
+		}
+	}
+
+	if _, ok := parseReasoningEffort("extreme"); ok {
+		t.Fatal("extreme effort must be rejected")
+	}
+}
