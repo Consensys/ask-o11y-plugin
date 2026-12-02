@@ -248,15 +248,23 @@ function ChatComponent({
       chatInputRef,
       bottomSpacerRef,
       leftSlot: (
-        <div className="flex items-center gap-2">
+        <div className="flex items-end gap-2">
           {hasMessages && <NewChatButton onConfirm={clearChat} isGenerating={isGenerating} />}
-          {modelSelector}
+          {modelSelector && (
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[10px] uppercase tracking-wide text-secondary">Model</span>
+              {modelSelector}
+            </div>
+          )}
           {!readOnly && (
-            <ReasoningEffortSelect
-              value={reasoningEffort}
-              disabled={isGenerating}
-              onChange={setReasoningEffort}
-            />
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[10px] uppercase tracking-wide text-secondary">Reasoning</span>
+              <ReasoningEffortSelect
+                value={reasoningEffort}
+                disabled={isGenerating}
+                onChange={setReasoningEffort}
+              />
+            </div>
           )}
         </div>
       ),

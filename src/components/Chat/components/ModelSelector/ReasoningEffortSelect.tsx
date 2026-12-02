@@ -22,7 +22,7 @@ export interface ReasoningEffortSelectProps {
  */
 export function ReasoningEffortSelect({ value, disabled, onChange }: ReasoningEffortSelectProps): React.ReactElement {
   return (
-    <div className="min-w-[120px]" data-testid="chat-reasoning-effort">
+    <div data-testid="chat-reasoning-effort">
       <Select<ReasoningEffort>
         aria-label="Reasoning effort"
         options={OPTIONS.map(({ label, description, value: optionValue }) => ({
@@ -32,7 +32,7 @@ export function ReasoningEffortSelect({ value, disabled, onChange }: ReasoningEf
         }))}
         value={value}
         disabled={disabled}
-        width={14}
+        width={13}
         onChange={(option) => {
           if (option.value) {
             onChange(option.value);

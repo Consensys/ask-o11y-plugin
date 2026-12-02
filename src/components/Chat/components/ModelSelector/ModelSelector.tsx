@@ -21,10 +21,10 @@ export function ModelSelector({ options, value, disabled, onChange }: ModelSelec
       </span>
       <Combobox<LLMModelSelection>
         aria-labelledby="chat-model-selector-label"
-        width={28}
+        width={20}
         value={value}
         options={options.map((option) => ({
-          label: option.isDefault ? `${option.label} (default)` : option.label,
+          label: option.label,
           value: option.value,
         }))}
         onChange={(selected) => {

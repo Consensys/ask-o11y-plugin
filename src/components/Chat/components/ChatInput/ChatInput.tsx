@@ -400,8 +400,8 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
             />
 
             {/* Bottom row: Loading indicator and send/enter icon */}
-            <div className="flex items-center justify-between mt-4 pt-3">
-              <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 mt-4 pt-3">
+              <div className="flex flex-wrap items-center gap-3">
                 {/* Left slot for optional actions */}
                 {leftSlot}
 
