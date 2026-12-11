@@ -71,7 +71,7 @@ Ship a versioned archive, a container image, and a local stack.
 13. The archive is `dist` renamed to the plugin id, zipped, with a sha1 file beside it. `VERIFIED` — `.github/actions/package-plugin/action.yml:166`
 14. Signing runs only when a policy token is present. `VERIFIED` — `.github/actions/package-plugin/action.yml:141`
 15. CI runs the validator from the pinned image `grafana/plugin-validator-cli:v0.53.9` with the repo config. `VERIFIED` — `.github/workflows/ci.yml:271`
-16. The validator config disables the `version` analyzer, and `govulncheck` runs separately on the pinned Go 1.26.11 toolchain. `VERIFIED` — `.github/plugin-validator.config.yaml:11`, `.github/workflows/ci.yml:147`, `.github/workflows/ci.yml:166`
+16. The validator config disables the `version` analyzer, and `govulncheck` runs separately on the pinned Go 1.26.12 toolchain. `VERIFIED` — `.github/plugin-validator.config.yaml:11`, `.github/workflows/ci.yml:147`, `.github/workflows/ci.yml:166`
 17. Local `npm run validate` pins `@grafana/plugin-validator@0.53.9`, the same version as the CI image. `VERIFIED` — `package.json:39`
 18. Three validator findings are benign: unsigned plugin, sponsor link, and `react-19-dep-jsxRuntimeImport` for `@floating-ui/react`. `VERIFIED` — `CLAUDE.md:42`
 19. E2E skips fork pull requests because secrets are unavailable, and otherwise builds a coverage bundle and runs Playwright. `VERIFIED` — `.github/workflows/e2e.yml:125`, `.github/workflows/e2e.yml:192`
