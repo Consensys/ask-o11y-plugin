@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"go.opentelemetry.io/otel/attribute"
-
+	"consensys-asko11y-app/pkg/mcp"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/tracing"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 const (
@@ -162,7 +162,7 @@ func (c *LLMClient) ChatCompletion(ctx context.Context, req ChatCompletionReques
 		}
 
 		c.logger.Debug("Calling LLM",
-			"url", httpReq.URL.String(),
+			"url", mcp.RedactURL(httpReq.URL.String()),
 			"messageCount", len(req.Messages),
 			"toolCount", len(req.Tools),
 			"maxCompletionTokens", req.MaxCompletionTokens,
@@ -174,16 +174,16 @@ func (c *LLMClient) ChatCompletion(ctx context.Context, req ChatCompletionReques
 		resp, err := c.httpClient.Do(httpReq)
 		if err != nil {
 			if ctx.Err() != nil {
-				return nil, fmt.Errorf("LLM request failed: %w", err)
+				return nil, fmt.Errorf("LLM request failed: %w", mcp.RedactError(err))
 			}
 			if attempt < maxLLMAttempts {
-				c.logger.Warn("LLM request failed, retrying", "error", err, "attempt", attempt)
+				c.logger.Warn("LLM request failed, retrying", "error", mcp.RedactError(err), "attempt", attempt)
 				if !sleepWithContext(ctx, retryDelay(nil, attempt)) {
 					return nil, ctx.Err()
 				}
 				continue
 			}
-			return nil, fmt.Errorf("LLM request failed: %w", err)
+			return nil, fmt.Errorf("LLM request failed: %w", mcp.RedactError(err))
 		}
 
 		if resp.StatusCode != http.StatusOK {
@@ -326,7 +326,7 @@ func (c *LLMClient) buildHTTPRequest(ctx context.Context, body []byte, grafanaUR
 			c.logger.Warn("SA token is Org 1 scoped; LLM config may not match requested org", "orgID", orgID)
 		}
 	} else {
-		c.logger.Warn("No auth token for LLM call; request will likely fail", "url", url, "orgID", orgID)
+		c.logger.Warn("No auth token for LLM call; request will likely fail", "url", mcp.RedactURL(url), "orgID", orgID)
 	}
 
 	return req, nil

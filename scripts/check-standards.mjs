@@ -15,7 +15,7 @@ import { join, relative } from 'path';
 const root = process.cwd();
 const EXCLUDED_DIRS = new Set(['node_modules', 'dist', '.git', 'worktrees', 'coverage', '.claude']);
 
-/** @type {{ id: string; test: (line: string) => string | null }[]} */
+/** @type {{ id: string; test: (line: string, lines: string[], index: number) => string | null }[]} */
 const GO_RULES = [
   {
     id: 'http-request-without-context',
@@ -32,10 +32,38 @@ const GO_RULES = [
   {
     id: 'url-in-log',
     test: (line) => {
-      // A log call that pairs "url" with a raw URL field leaks userinfo and
-      // query credentials. Log mcp.RedactURL(...) instead.
-      if (!/\b(Debug|Info|Warn|Error)\(/.test(line)) {return null;}
-      return /"url",\s*(?:[a-zA-Z_][\w.]*\.)?URL\b/.test(line) ? 'log mcp.RedactURL(url) instead of the raw URL' : null;
+      // A log call that pairs "url" with a raw value leaks userinfo and query
+      // credentials. A token-bearing URL is sensitive at every level, including
+      // Debug, because debug logging is enabled on some deployments.
+      if (!/\b(Info|Warn|Error|Debug)\(/.test(line)) {return null;}
+      const match = /"url",\s*([^,)]+)/.exec(line);
+      if (!match) {return null;}
+      return /RedactURL/.test(match[1]) ? null : 'log mcp.RedactURL(url) instead of the raw URL';
+    },
+  },
+  {
+    id: 'unredacted-transport-error',
+    test: (line, lines, index) => {
+      // net/http wraps a round-trip failure in a *url.Error whose message
+      // embeds the request URL verbatim. That URL can carry a token in the
+      // userinfo section or a query parameter, so the error must pass through
+      // mcp.RedactError (or the oauth-local redactTransportError) first.
+      if (!/%w",\s*[a-zA-Z_][a-zA-Z0-9_]*\s*\)/.test(line)) {return null;}
+      if (/RedactError|redactTransportError/.test(line)) {return null;}
+      const window = lines.slice(Math.max(0, index - 8), index);
+      const transportCall =
+        /\.Do\((?:req|httpReq|httpReq2)\)|session\.CallTool\(|session\.ListTools\(|mcpClient\.Connect\(|client\.Do\(|httpClient\.Do\(|RoundTrip\(|session\.Initialize\(/;
+      let callAt = -1;
+      for (let i = window.length - 1; i >= 0; i -= 1) {
+        if (transportCall.test(window[i])) {callAt = i; break;}
+      }
+      if (callAt === -1) {return null;}
+      // A later source (body read, decode) reassigns err before this wrap; the
+      // error then belongs to that source, not to the round trip.
+      const reassigned = window.slice(callAt + 1).some((l) => /\berr\s*:?=/.test(l));
+      return reassigned
+        ? null
+        : 'wrap the transport error in mcp.RedactError; a *url.Error embeds the request URL, which can carry a token';
     },
   },
   {

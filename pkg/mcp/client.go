@@ -263,7 +263,7 @@ func (c *Client) connectMCP(callerCtx context.Context) error {
 	}
 
 	if err = c.connectSession(callerCtx, transport); err != nil {
-		return fmt.Errorf("failed to connect to MCP server: %w", err)
+		return fmt.Errorf("failed to connect to MCP server: %w", RedactError(err))
 	}
 
 	c.logger.Debug("Connected to MCP server", "type", c.config.Type, "url", RedactURL(c.config.URL))
@@ -461,7 +461,7 @@ func (c *Client) connectMCPWithOrgContext(callerCtx context.Context, orgID strin
 	}
 
 	if err = c.connectSession(callerCtx, transport); err != nil {
-		return fmt.Errorf("failed to connect to MCP server with org context: %w", err)
+		return fmt.Errorf("failed to connect to MCP server with org context: %w", RedactError(err))
 	}
 
 	c.logger.Debug("Connected to MCP server with org context", "type", c.config.Type, "url", RedactURL(c.config.URL), "orgID", orgID, "orgName", orgName, "scopeOrgId", scopeOrgId)
@@ -646,7 +646,7 @@ func (c *Client) listMCPTools(callerCtx context.Context) ([]Tool, error) {
 
 	result, err := c.session.ListTools(ctx, &mcpsdk.ListToolsParams{})
 	if err != nil {
-		return nil, fmt.Errorf("failed to list tools: %w", err)
+		return nil, fmt.Errorf("failed to list tools: %w", RedactError(err))
 	}
 
 	// Convert SDK tools to our Tool type
@@ -820,7 +820,7 @@ func (c *Client) callMCPToolWithRetry(ctx context.Context, once callToolOncer, t
 			time.Sleep(wait)
 		}
 	}
-	return nil, &TransportError{Err: lastErr}
+	return nil, &TransportError{Err: RedactError(lastErr)}
 }
 
 // callMCPToolOnce executes a single tool call against the MCP session. The
@@ -893,7 +893,7 @@ func (c *Client) callMCPToolOnce(callerCtx context.Context, toolName string, arg
 
 			if reconnectErr != nil {
 				c.logger.Error("Failed to reconnect after connection closed", "error", sanitizeError(reconnectErr), "server", c.config.ID)
-				return nil, fmt.Errorf("failed to reconnect: %w", reconnectErr)
+				return nil, fmt.Errorf("failed to reconnect: %w", RedactError(reconnectErr))
 			}
 
 			// Capture session reference safely under lock after reconnection
@@ -914,11 +914,11 @@ func (c *Client) callMCPToolOnce(callerCtx context.Context, toolName string, arg
 			})
 			if err != nil {
 				c.logger.Error("Failed to call tool after reconnection", "error", sanitizeError(err), "server", c.config.ID, "tool", toolName)
-				return nil, fmt.Errorf("failed to call tool after reconnection: %w", err)
+				return nil, fmt.Errorf("failed to call tool after reconnection: %w", RedactError(err))
 			}
 		} else {
 			c.logger.Error("Failed to call tool", "error", sanitizeError(err), "server", c.config.ID, "tool", toolName)
-			return nil, fmt.Errorf("failed to call tool: %w", err)
+			return nil, fmt.Errorf("failed to call tool: %w", RedactError(err))
 		}
 	}
 
@@ -1015,7 +1015,7 @@ func (c *Client) listOpenAPITools(ctx context.Context) ([]Tool, error) {
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch OpenAPI spec: %w", err)
+		return nil, fmt.Errorf("failed to fetch OpenAPI spec: %w", RedactError(err))
 	}
 	defer resp.Body.Close()
 
@@ -1194,7 +1194,7 @@ func (c *Client) listStandardTools(ctx context.Context) ([]Tool, error) {
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to list tools: %w", err)
+		return nil, fmt.Errorf("failed to list tools: %w", RedactError(err))
 	}
 	defer resp.Body.Close()
 
@@ -1434,7 +1434,7 @@ func (c *Client) callOpenAPIToolWithContext(ctx context.Context, toolName string
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to call tool: %w", err)
+		return nil, fmt.Errorf("failed to call tool: %w", RedactError(err))
 	}
 	defer resp.Body.Close()
 
@@ -1512,7 +1512,7 @@ func (c *Client) callStandardTool(ctx context.Context, toolName string, argument
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to call tool: %w", err)
+		return nil, fmt.Errorf("failed to call tool: %w", RedactError(err))
 	}
 	defer resp.Body.Close()
 
@@ -1586,7 +1586,7 @@ func sanitizeError(err error) string {
 	if err == nil {
 		return ""
 	}
-	msg := err.Error()
+	msg := RedactError(err).Error()
 	runes := []rune(msg)
 	if len(runes) > maxErrorLen {
 		return string(runes[:maxErrorLen]) + "...(truncated)"

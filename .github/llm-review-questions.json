@@ -160,6 +160,12 @@
       "blocking": true,
       "expectedAnswer": "no",
       "question": "Does this code read the environment, the filesystem or a syscall from the plugin backend (os.Getenv, os.LookupEnv, os.Environ, os.ReadFile, os.Open, os.Stat, syscall)? The catalog code rules reject it. Read Grafana settings through config.GrafanaConfigFromContext(ctx) instead."
+    },
+    {
+      "id": "url-in-error",
+      "blocking": true,
+      "expectedAnswer": "no",
+      "question": "Does this code return or log an error from an HTTP round trip without reducing the request URL to scheme://host/path? A failed round trip returns a *url.Error whose message embeds the full request URL, and that URL can carry a token in userinfo (https://TOKEN@host) or in a query parameter (?api_key=...). Pass the error through mcp.RedactError first."
     }
   ]
 }
