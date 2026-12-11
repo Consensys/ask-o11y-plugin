@@ -793,7 +793,7 @@ func (p *Plugin) handleMCPTools(w http.ResponseWriter, r *http.Request) {
 
 	tools, err := p.mcpProxy.ListToolsWithContext(mcp.WithUserID(r.Context(), getUserID(r)))
 	if err != nil {
-		p.logger.Error("Failed to list tools", "error", err)
+		p.logger.Error("Failed to list tools", "error", mcp.RedactError(err))
 		http.Error(w, "Failed to list tools", http.StatusInternalServerError)
 		return
 	}
@@ -875,7 +875,7 @@ func (p *Plugin) handleMCPCallTool(w http.ResponseWriter, r *http.Request) {
 	callCtx := mcp.WithUserID(r.Context(), getUserID(r))
 	result, err := p.mcpProxy.CallToolWithContext(callCtx, req.Name, req.Arguments, orgID, req.OrgName, req.ScopeOrgId)
 	if err != nil {
-		p.logger.Error("Failed to call tool", "error", err)
+		p.logger.Error("Failed to call tool", "error", mcp.RedactError(err))
 		http.Error(w, "Failed to call tool", http.StatusInternalServerError)
 		return
 	}
@@ -992,7 +992,7 @@ func (p *Plugin) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	grafanaURL, urlSource := resolveGrafanaURL(p.settings, cfg)
-	p.logger.Debug("Resolved Grafana URL for LLM/MCP calls", "url", grafanaURL, "source", urlSource)
+	p.logger.Debug("Resolved Grafana URL for LLM/MCP calls", "url", mcp.RedactURL(grafanaURL), "source", urlSource)
 
 	if err := p.ensureBuiltInMCPRegistered(saToken, grafanaURL); err != nil {
 		p.logger.Error("Failed to register built-in MCP server", "error", err)
@@ -1919,7 +1919,7 @@ func (p *Plugin) handleAgentTopology(w http.ResponseWriter, r *http.Request) {
 
 	tools, err := p.mcpProxy.ListTools()
 	if err != nil {
-		p.logger.Warn("Failed to list tools for topology", "error", err)
+		p.logger.Warn("Failed to list tools for topology", "error", mcp.RedactError(err))
 		http.Error(w, "Failed to load topology tools", http.StatusInternalServerError)
 		return
 	}
@@ -2161,7 +2161,7 @@ func (p *Plugin) handleGraphitiDiscover(w http.ResponseWriter, r *http.Request) 
 	}
 
 	grafanaURL, urlSource := resolveGrafanaURL(p.settings, cfg)
-	p.logger.Debug("Resolved Grafana URL for discovery run", "url", grafanaURL, "source", urlSource)
+	p.logger.Debug("Resolved Grafana URL for discovery run", "url", mcp.RedactURL(grafanaURL), "source", urlSource)
 
 	if err := p.ensureBuiltInMCPRegistered(saToken, grafanaURL); err != nil {
 		p.logger.Error("Failed to register built-in MCP server", "error", err)

@@ -109,6 +109,7 @@ mcpServers:
 - **Bound every byte you read** — request bodies go through `http.MaxBytesReader`, response bodies through `io.LimitReader`. Never `io.ReadAll(resp.Body)` unbounded, never an unbounded `io.Copy(io.Discard, resp.Body)` drain.
 - **Response bodies never reach an error or a log** — an upstream failure reports the HTTP status code only. A provider body can carry a token, a password or a full user record.
 - **Log a URL as `scheme://host/path`** — use `mcp.RedactURL`. Userinfo and query parameters can hold credentials.
+- **Redact transport errors before they leave** — an error returned by an HTTP round trip is passed through `mcp.RedactError` before it is returned or logged. `net/http` wraps the failure in a `*url.Error` whose message embeds the full request URL, and that URL can carry a token in the userinfo section (`https://TOKEN@host`) or a query parameter (`?api_key=...`).
 - **Prefix CSS keyframe names with `ask-o11y-`** — `@keyframes` names are global even inside a CSS module. Class names in a CSS module are safe; keyframe names are not.
 - **Never read the environment, the filesystem or a syscall from `pkg/`** — `os.Getenv`, `os.LookupEnv`, `os.Environ`, `os.ReadFile`, `os.Open`, `os.Stat` and `syscall.*` are rejected by the catalog code rules. Grafana settings arrive through `config.GrafanaConfigFromContext(ctx)`.
 - **No `&http.Client{}` direct construction** — always use `github.com/grafana/grafana-plugin-sdk-go/backend/httpclient.New()`. When wrapping for custom headers, copy `.Timeout` from the SDK client into the wrapper. Never create a bare `&http.Client{}` as a fallback — propagate the error instead.
@@ -120,7 +121,7 @@ mcpServers:
 
 Three gates exist because one class of defect reached the Grafana catalog review at 0.3.27 and the CI of the time caught none of it:
 
-- `npm run lint:standards` — `scripts/check-standards.mjs`. Fails on a bare `http.NewRequest`, an unbounded body read, a raw URL or a response body in a log line or error string, and an unprefixed `@keyframes` name. The rules are narrow on purpose: each one maps to a finding that already escaped once. Escape hatch: `standards:ignore <reason>` on the same line, so every exemption shows in review.
+- `npm run lint:standards` — `scripts/check-standards.mjs`. Fails on a bare `http.NewRequest`, an unbounded body read, a raw URL or a response body in a log line or error string, an unredacted transport error (`unredacted-transport-error`), and an unprefixed `@keyframes` name. The rules are narrow on purpose: each one maps to a finding that already escaped once. Escape hatch: `standards:ignore <reason>` on the same line, so every exemption shows in review. The URL rule scans every log level, and it is a tripwire: the review question `url-in-error` is the backstop.
 - `golangci-lint run ./pkg/...` — config in `.golangci.yml` (govet, ineffassign, unused, noctx, nolintlint). `staticcheck` is absent on purpose: its SA1019 deprecation reports fire on the multi-org SDK APIs that the Multi-Org Constraints section requires.
 - `npm run review:diff` — the standards review, Quality Gates step 6. The question list is `.github/llm-review-questions.json`, a copy of the upstream `llmreview` list plus our own rules. `npm run review:sync` reports upstream drift.
 

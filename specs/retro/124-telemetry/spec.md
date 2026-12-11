@@ -89,6 +89,7 @@ Show token usage and cost in one provisioned dashboard.
 30. The dev stack mounts the dashboard JSON and a file provider for it. `VERIFIED` — `docker-compose.dev.yaml:32`, `dev/provisioning/dashboards/dashboards.yaml:9`
 31. The root compose stack and the Helm values provision no dashboard provider for this JSON. `GAP` — `docker-compose.yaml:3` extends `.config/docker-compose-base.yaml:23` (no dashboards path); `deploy/helm/grafana-values-ask-o11y-ha.yaml:8` configures plugins only
 32. A logged MCP server URL is reduced to `scheme://host/path`; userinfo, query and fragment are dropped. `VERIFIED` — `pkg/mcp/redact.go:12`, test `TestRedactURL`
+33. A transport error is reduced to `scheme://host/path` before it is returned or logged; every `*url.Error` in the chain is redacted, including nested redirect errors. `VERIFIED` — `pkg/mcp/redact.go:34`, test `TestRedactErrorRedactsNestedTransportErrors`
 
 ## Invariants
 
