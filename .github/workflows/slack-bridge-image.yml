@@ -9,6 +9,9 @@ name: Slack bridge image
 #     -f visibility=public
 #
 # The package is private by default, whatever the repository visibility is.
+#
+# Each platform is built on its own native runner: no QEMU emulation. The
+# `merge` job combines the per-arch digests into one multi-arch manifest.
 
 on:
   push:
@@ -33,14 +36,29 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        build:
+          - arch: linux/amd64
+            slug: amd64
+            runner: ubuntu-latest
+          # GitHub's arm64 runners are free for public repositories.
+          - arch: linux/arm64
+            slug: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.build.runner }}
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744 # v3.6.0
+        with:
+          persist-credentials: false
 
-      # arm64 needs QEMU emulation. A pull request builds amd64 only, so skip it.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
@@ -67,16 +85,102 @@ jobs:
 
       # A pull request build uses `load` on purpose: it is a compile check, not a
       # published artifact. Nothing is pushed, and no registry credential is used.
-      - name: Build and push the image
+      #
+      # Otherwise the leg pushes a single-arch image by digest, with provenance
+      # off so the digest is one clean manifest that `merge` can reference.
+      - name: Build the image
+        id: build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: ./slack-bridge
           file: ./slack-bridge/Dockerfile
-          push: ${{ github.event_name != 'pull_request' }}
-          load: ${{ github.event_name == 'pull_request' }}
-          platforms: linux/amd64
-          tags: ${{ steps.meta.outputs.tags }}
+          platforms: ${{ matrix.build.arch }}
+          # No tags here: a by-digest push has no name of its own, and the tags
+          # are applied once to the merged index in `merge`.
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          provenance: true
+          load: ${{ github.event_name == 'pull_request' }}
+          outputs: ${{ github.event_name != 'pull_request' && 'type=image,push=true,push-by-digest=true,name-canonical=true' || '' }}
+          provenance: false
+          cache-from: type=gha,scope=slack-bridge-${{ matrix.build.slug }}
+          cache-to: type=gha,mode=max,scope=slack-bridge-${{ matrix.build.slug }}
+
+      - name: Export the image digest
+        if: github.event_name != 'pull_request'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/digests"
+          touch "${RUNNER_TEMP}/digests/${DIGEST#sha256:}"
+
+      - name: Upload the image digest
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: digests-${{ matrix.build.slug }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Download the image digests
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: digests-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/digests
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Log in to the GitHub Container Registry
+        uses: docker/login-action@465a07811f14bebb1938fbed4728c6a1ff8901fc # v2.2.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata for the image
+        id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+        with:
+          images: ghcr.io/consensys/ask-o11y-plugin/slack-bridge
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=short
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+
+      - name: Create the multi-arch manifest
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          # shellcheck disable=SC2046
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf 'ghcr.io/consensys/ask-o11y-plugin/slack-bridge@sha256:%s ' *)
+
+      - name: Verify the manifest lists both platforms
+        run: |
+          image=$(jq -cr '.tags[0]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          docker buildx imagetools inspect "$image" \
+            --format '{{json .Manifest}}' > "${RUNNER_TEMP}/manifest.json"
+          jq -r '.manifests[]? | "\(.platform.os)/\(.platform.architecture)"' \
+            "${RUNNER_TEMP}/manifest.json"
+          for platform in linux/amd64 linux/arm64; do
+            if ! jq -e --arg platform "$platform" \
+              '[.manifests[]? | "\(.platform.os)/\(.platform.architecture)"] | index($platform) != null' \
+              "${RUNNER_TEMP}/manifest.json" > /dev/null; then
+              echo "::error::the manifest is missing $platform"
+              exit 1
+            fi
+          done

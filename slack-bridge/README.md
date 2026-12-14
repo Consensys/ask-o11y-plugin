@@ -243,8 +243,11 @@ ghcr.io/consensys/ask-o11y-plugin/slack-bridge
 | `vX.Y.Z`, `X.Y` | tag `vX.Y.Z` |
 | `latest` | tag `vX.Y.Z`, the newest release only |
 
-Tags `linux/amd64` and `linux/arm64`. The package is public, so no login is
-needed to pull:
+CI builds each platform on its own native runner — `ubuntu-latest` for
+`linux/amd64`, `ubuntu-24.04-arm` for `linux/arm64`, no emulation — and
+publishes both as one multi-arch manifest, so a pull resolves the architecture
+of the host. `latest` moves only on a `vX.Y.Z` tag. The package is public, so
+no login is needed to pull:
 
 ```bash
 docker run --env-file .env ghcr.io/consensys/ask-o11y-plugin/slack-bridge:latest
