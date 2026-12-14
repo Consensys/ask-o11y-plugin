@@ -227,6 +227,32 @@ Build the image (from the repository root):
 docker build -t ask-o11y-slack-bridge:latest ./slack-bridge
 ```
 
+### Published image
+
+CI builds this image and publishes it to the GitHub Container Registry on every
+push to `main`, and on every `v*` tag:
+
+```
+ghcr.io/consensys/ask-o11y-plugin/slack-bridge
+```
+
+| Tag | Source |
+| --- | --- |
+| `main` | branch name |
+| `sha-<short>` | commit |
+| `vX.Y.Z`, `X.Y` | tag `vX.Y.Z` |
+| `latest` | tag `vX.Y.Z`, the newest release only |
+
+Tags `linux/amd64` and `linux/arm64`. The package is public, so no login is
+needed to pull:
+
+```bash
+docker run --env-file .env ghcr.io/consensys/ask-o11y-plugin/slack-bridge:latest
+```
+
+The container publishes no port. The service dials out to Slack, and `/healthz`
+and `/readyz` bind `8081` inside the container only.
+
 Run it in the dev stack (from the repository root). The service is behind the
 `slack` profile, so the default stack does not start it. Set
 `GRAFANA_PUBLIC_URL` in the root `.env` to the Grafana address your browser
