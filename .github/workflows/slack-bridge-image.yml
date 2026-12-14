@@ -95,8 +95,9 @@ jobs:
           context: ./slack-bridge
           file: ./slack-bridge/Dockerfile
           platforms: ${{ matrix.build.arch }}
-          # No tags here: a by-digest push has no name of its own, and the tags
-          # are applied once to the merged index in `merge`.
+          # buildx needs a name to address the digest by; push-by-digest
+          # ignores this tag. Real tags are applied once, in `merge`.
+          tags: ghcr.io/consensys/ask-o11y-plugin/slack-bridge:build-${{ matrix.build.slug }}
           labels: ${{ steps.meta.outputs.labels }}
           load: ${{ github.event_name == 'pull_request' }}
           outputs: ${{ github.event_name != 'pull_request' && 'type=image,push=true,push-by-digest=true,name-canonical=true' || '' }}
