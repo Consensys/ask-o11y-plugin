@@ -32,6 +32,8 @@ jobs:
               - 'src/**'
               - 'pkg/**'
               - 'tests/**'
+              # The Slack bridge is a second deployable; its tests gate too.
+              - 'slack-bridge/**'
               - '*.config.*'
               - 'Magefile.go'
               - 'go.mod'
@@ -183,6 +185,40 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The Slack bridge is a separate Node app with its own lockfile, so it gets
+  # its own job: root `npm ci` cannot install it and its tests need no Grafana.
+  build-slack-bridge:
+    name: Build Slack bridge
+    needs: check-changes
+    if: needs.check-changes.outputs.code == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js environment
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.20.0'
+          cache: 'npm'
+          cache-dependency-path: slack-bridge/package-lock.json
+
+      - name: Install dependencies
+        working-directory: slack-bridge
+        run: npm ci
+
+      - name: Check types
+        working-directory: slack-bridge
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        working-directory: slack-bridge
+        run: npm test
+
   package-validate:
     name: Package and validate
     needs: [check-changes, build-frontend, build-backend]
@@ -291,7 +327,7 @@ jobs:
   # code == 'false') still skips this job and stays green.
   build:
     name: Build, lint and unit tests
-    needs: [check-changes, build-frontend, build-backend, package-validate]
+    needs: [check-changes, build-frontend, build-backend, package-validate, build-slack-bridge]
     if: ${{ !cancelled() && (needs.check-changes.result == 'failure' || needs.check-changes.outputs.code == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -304,7 +340,8 @@ jobs:
           for entry in \
             "build-frontend=${{ needs.build-frontend.result }}" \
             "build-backend=${{ needs.build-backend.result }}" \
-            "package-validate=${{ needs.package-validate.result }}"
+            "package-validate=${{ needs.package-validate.result }}" \
+            "build-slack-bridge=${{ needs.build-slack-bridge.result }}"
           do
             job="${entry%%=*}"
             result="${entry#*=}"

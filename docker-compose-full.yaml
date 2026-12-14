@@ -66,6 +66,33 @@ services:
       neo4j:
         condition: service_healthy
 
+  # Optional Slack surface, off unless the "slack" profile is enabled:
+  #   docker compose -f docker-compose-full.yaml --profile slack up -d
+  # Socket Mode is outbound-only, so no port is published. /healthz and
+  # /readyz are reachable only inside the compose network, on HEALTH_PORT.
+  slack-bridge:
+    build: ./slack-bridge
+    restart: unless-stopped
+    profiles: ["slack"]
+    environment:
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SLACK_APP_TOKEN: ${SLACK_APP_TOKEN:-}
+      GRAFANA_URL: ${GRAFANA_URL:-http://grafana:3000}
+      # Only the share link uses this: the compose default above is an address
+      # that a reader's browser cannot resolve.
+      GRAFANA_PUBLIC_URL: ${GRAFANA_PUBLIC_URL:-}
+      GRAFANA_TOKEN: ${GRAFANA_TOKEN:-}
+      PLUGIN_ID: ${PLUGIN_ID:-consensys-asko11y-app}
+      ORG_NAME: ${ORG_NAME:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      HEALTH_PORT: ${HEALTH_PORT:-8081}
+      RUN_TIMEOUT_SECONDS: ${RUN_TIMEOUT_SECONDS:-600}
+    depends_on:
+      grafana:
+        # grafana declares no healthcheck in this stack and adding one is out
+        # of scope here, so only start order is enforced.
+        condition: service_started
+
   neo4j:
     image: neo4j:5.26.0
     ports:

@@ -1,0 +1,118 @@
+# Ask O11y Slack bridge — Socket Mode.
+#
+# Socket Mode dials OUT to Slack, so this workload needs no Ingress, no public
+# Service and no TLS. The Service below exists only so the kubelet can run the
+# HTTP probes on 8081.
+#
+# The run registry and the cancel map live in process memory. A second replica
+# would accept a cancel for a run it does not own, so replicas MUST stay at 1.
+#
+# The three tokens are NOT in this file. Create the Secret once, in the same
+# namespace, before the first apply:
+#
+#   kubectl create secret generic slack-bridge-secrets \
+#     --from-literal=SLACK_BOT_TOKEN=xoxb-... \
+#     --from-literal=SLACK_APP_TOKEN=xapp-... \
+#     --from-literal=GRAFANA_TOKEN=glsa-...
+#
+# A bare apply without it leaves the pod in CreateContainerConfigError.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: slack-bridge
+  labels:
+    app: slack-bridge
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: slack-bridge
+  template:
+    metadata:
+      labels:
+        app: slack-bridge
+    spec:
+      # The bridge talks to Slack and Grafana over the network, never to the
+      # API server, so no service-account token is mounted.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # The distroless `:nonroot` image user, so image and manifest agree.
+        runAsUser: 65532
+      containers:
+        - name: slack-bridge
+          image: ask-o11y-slack-bridge:0.1.0
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: slack-bridge
+            - secretRef:
+                name: slack-bridge-secrets
+          ports:
+            - name: health
+              containerPort: 8081
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            initialDelaySeconds: 5
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+# Cluster-internal only: the probes talk to it, nothing outside the cluster does.
+apiVersion: v1
+kind: Service
+metadata:
+  name: slack-bridge
+  labels:
+    app: slack-bridge
+spec:
+  type: ClusterIP
+  selector:
+    app: slack-bridge
+  ports:
+    - name: health
+      port: 8081
+      targetPort: health
+---
+# Non-secret configuration. The tokens live in the `slack-bridge-secrets` Secret
+# created by the command above.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: slack-bridge
+  labels:
+    app: slack-bridge
+data:
+  PLUGIN_ID: consensys-asko11y-app
+  LOG_LEVEL: info
+  HEALTH_PORT: "8081"
+  # The address the bridge can reach, no trailing slash. Replace this
+  # placeholder with your Grafana Service or Ingress before the apply.
+  GRAFANA_URL: http://grafana.monitoring.svc.cluster.local:3000
+
