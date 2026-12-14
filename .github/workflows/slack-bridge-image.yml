@@ -86,8 +86,10 @@ jobs:
       # A pull request build uses `load` on purpose: it is a compile check, not a
       # published artifact. Nothing is pushed, and no registry credential is used.
       #
-      # Otherwise the leg pushes a single-arch image by digest, with provenance
-      # off so the digest is one clean manifest that `merge` can reference.
+      # Otherwise the leg pushes this architecture under a build-<arch> tag.
+      # buildx will not combine a tag with push-by-digest, so the tag is the
+      # handle: `merge` reads both single-arch images from these tags and
+      # retags the combined index.
       - name: Build the image
         id: build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
@@ -95,32 +97,13 @@ jobs:
           context: ./slack-bridge
           file: ./slack-bridge/Dockerfile
           platforms: ${{ matrix.build.arch }}
-          # buildx needs a name to address the digest by; push-by-digest
-          # ignores this tag. Real tags are applied once, in `merge`.
           tags: ghcr.io/consensys/ask-o11y-plugin/slack-bridge:build-${{ matrix.build.slug }}
           labels: ${{ steps.meta.outputs.labels }}
           load: ${{ github.event_name == 'pull_request' }}
-          outputs: ${{ github.event_name != 'pull_request' && 'type=image,push=true,push-by-digest=true,name-canonical=true' || '' }}
+          outputs: ${{ github.event_name != 'pull_request' && 'type=image,push=true' || '' }}
           provenance: false
           cache-from: type=gha,scope=slack-bridge-${{ matrix.build.slug }}
           cache-to: type=gha,mode=max,scope=slack-bridge-${{ matrix.build.slug }}
-
-      - name: Export the image digest
-        if: github.event_name != 'pull_request'
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: |
-          mkdir -p "${RUNNER_TEMP}/digests"
-          touch "${RUNNER_TEMP}/digests/${DIGEST#sha256:}"
-
-      - name: Upload the image digest
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: digests-${{ matrix.build.slug }}
-          path: ${{ runner.temp }}/digests/*
-          if-no-files-found: error
-          retention-days: 1
 
   merge:
     needs: build
@@ -132,13 +115,6 @@ jobs:
       packages: write
 
     steps:
-      - name: Download the image digests
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: digests-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/digests
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
@@ -163,12 +139,12 @@ jobs:
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
 
       - name: Create the multi-arch manifest
-        working-directory: ${{ runner.temp }}/digests
         run: |
           # shellcheck disable=SC2046
           docker buildx imagetools create \
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-            $(printf 'ghcr.io/consensys/ask-o11y-plugin/slack-bridge@sha256:%s ' *)
+            ghcr.io/consensys/ask-o11y-plugin/slack-bridge:build-amd64 \
+            ghcr.io/consensys/ask-o11y-plugin/slack-bridge:build-arm64
 
       - name: Verify the manifest lists both platforms
         run: |
