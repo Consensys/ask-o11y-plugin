@@ -1,0 +1,163 @@
+name: Slack bridge image
+
+# Builds slack-bridge/ and publishes it to the GitHub Container Registry.
+#
+# The package must be public, or consumers cannot pull it anonymously. Do this
+# once, after the first successful push, with the GitHub CLI or REST API:
+#
+#   PATCH /orgs/Consensys/packages/container/ask-o11y-plugin%2Fslack-bridge \
+#     -f visibility=public
+#
+# The package is private by default, whatever the repository visibility is.
+#
+# Each platform is built on its own native runner: no QEMU emulation. The
+# `merge` job combines the per-arch digests into one multi-arch manifest.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'slack-bridge/**'
+      - '.github/workflows/slack-bridge-image.yml'
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'slack-bridge/**'
+      - '.github/workflows/slack-bridge-image.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        build:
+          - arch: linux/amd64
+            slug: amd64
+            runner: ubuntu-latest
+          # GitHub's arm64 runners are free for public repositories.
+          - arch: linux/arm64
+            slug: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.build.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744 # v3.6.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Log in to the GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@465a07811f14bebb1938fbed4728c6a1ff8901fc # v2.2.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata for the image
+        id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+        with:
+          images: ghcr.io/consensys/ask-o11y-plugin/slack-bridge
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=short
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+
+      # A pull request build uses `load` on purpose: it is a compile check, not a
+      # published artifact. Nothing is pushed, and no registry credential is used.
+      #
+      # Otherwise the leg pushes this architecture under a build-<arch> tag.
+      # buildx will not combine a tag with push-by-digest, so the tag is the
+      # handle: `merge` reads both single-arch images from these tags and
+      # retags the combined index.
+      - name: Build the image
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: ./slack-bridge
+          file: ./slack-bridge/Dockerfile
+          platforms: ${{ matrix.build.arch }}
+          tags: ghcr.io/consensys/ask-o11y-plugin/slack-bridge:build-${{ matrix.build.slug }}
+          labels: ${{ steps.meta.outputs.labels }}
+          load: ${{ github.event_name == 'pull_request' }}
+          outputs: ${{ github.event_name != 'pull_request' && 'type=image,push=true' || '' }}
+          provenance: false
+          cache-from: type=gha,scope=slack-bridge-${{ matrix.build.slug }}
+          cache-to: type=gha,mode=max,scope=slack-bridge-${{ matrix.build.slug }}
+
+  merge:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Log in to the GitHub Container Registry
+        uses: docker/login-action@465a07811f14bebb1938fbed4728c6a1ff8901fc # v2.2.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata for the image
+        id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+        with:
+          images: ghcr.io/consensys/ask-o11y-plugin/slack-bridge
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=short
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+
+      - name: Create the multi-arch manifest
+        run: |
+          # shellcheck disable=SC2046
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            ghcr.io/consensys/ask-o11y-plugin/slack-bridge:build-amd64 \
+            ghcr.io/consensys/ask-o11y-plugin/slack-bridge:build-arm64
+
+      - name: Verify the manifest lists both platforms
+        run: |
+          image=$(jq -cr '.tags[0]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          docker buildx imagetools inspect "$image" \
+            --format '{{json .Manifest}}' > "${RUNNER_TEMP}/manifest.json"
+          jq -r '.manifests[]? | "\(.platform.os)/\(.platform.architecture)"' \
+            "${RUNNER_TEMP}/manifest.json"
+          for platform in linux/amd64 linux/arm64; do
+            if ! jq -e --arg platform "$platform" \
+              '[.manifests[]? | "\(.platform.os)/\(.platform.architecture)"] | index($platform) != null' \
+              "${RUNNER_TEMP}/manifest.json" > /dev/null; then
+              echo "::error::the manifest is missing $platform"
+              exit 1
+            fi
+          done
