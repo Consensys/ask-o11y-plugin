@@ -1,0 +1,237 @@
+# Ask O11y Graphiti temporal knowledge-graph service.
+#
+# Graphiti stores entities and episodes in Neo4j (see neo4j.yaml) and calls
+# an OpenAI-compatible LLM endpoint for extraction and embeddings.
+#
+# The model endpoint values live in the `graphiti-env` ConfigMap below.
+# Edit them for your provider. The API key is NOT in this file: create the
+# Secret once, in the same namespace, before the first apply:
+#
+#   kubectl create secret generic ask-o11y-llm \
+#     --from-literal=LLM_API_KEY=sk-...
+#
+# A bare apply without it leaves the pod in CreateContainerConfigError.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: graphiti-config
+  labels:
+    app: graphiti
+data:
+  # The config loader's ${VAR:default} substitution supports a single colon
+  # only (regex \$\{([^:}]+)(:([^}]*))?\}). Write `:default`, never `:-default`.
+  #
+  # With host 0.0.0.0 the MCP server transport-security Host check is disabled,
+  # so no allowed_hosts setting is needed. NetworkPolicy graphiti-ingress limits
+  # callers to Grafana pods.
+  graphiti.yaml: |
+    server:
+      transport: "http"
+      host: "0.0.0.0"
+      port: 8000
+
+    llm:
+      provider: "openai"
+      model: ${LLM_MODEL:gpt-4o}
+      temperature: 1.0
+      max_tokens: 8192
+      providers:
+        openai:
+          api_key: ${LLM_API_KEY}
+          api_url: ${LLM_BASE_URL:https://api.openai.com/v1}
+
+    embedder:
+      provider: "openai"
+      model: ${EMBEDDING_MODEL:text-embedding-3-large}
+      dimensions: ${EMBEDDING_DIM:1024}
+      providers:
+        openai:
+          api_key: ${LLM_API_KEY}
+          api_url: ${LLM_BASE_URL:https://api.openai.com/v1}
+
+    database:
+      provider: "neo4j"
+      providers:
+        neo4j:
+          uri: ${NEO4J_URI:bolt://neo4j:7687}
+          username: ${NEO4J_USER:neo4j}
+          password: ${NEO4J_PASSWORD}
+          database: ${NEO4J_DATABASE:neo4j}
+          use_parallel_runtime: false
+
+    graphiti:
+      group_id: ${GRAPHITI_GROUP_ID:main}
+      entity_types:
+        - name: "Service"
+          description: "A microservice, application, or workload identified by a service/job/app metric label or trace resource.service.name"
+        - name: "ServiceInstance"
+          description: "A single running replica of a Service — from metric label instance/pod or trace resource.service.instance.id"
+        - name: "KubeCluster"
+          description: "A Kubernetes cluster — from the cluster metric label or kube_node_info"
+        - name: "Namespace"
+          description: "A Kubernetes namespace — from the namespace metric/trace label"
+        - name: "Node"
+          description: "A Kubernetes node — from the node metric label or kube_node_* metrics"
+        - name: "Pod"
+          description: "A Kubernetes Pod — from the pod metric label or kube_pod_* metrics"
+        - name: "Deployment"
+          description: "A Kubernetes Deployment — from kube_deployment_* metrics, label: deployment"
+        - name: "StatefulSet"
+          description: "A Kubernetes StatefulSet — from kube_statefulset_* metrics, label: statefulset"
+        - name: "DaemonSet"
+          description: "A Kubernetes DaemonSet — from kube_daemonset_* metrics, label: daemonset"
+        - name: "Job"
+          description: "A Kubernetes Job — from kube_job_* metrics, label: job_name"
+        - name: "CronJob"
+          description: "A Kubernetes CronJob — from kube_cronjob_* metrics, label: cronjob"
+        - name: "Ingress"
+          description: "A Kubernetes Ingress — from kube_ingress_* metrics, label: ingress"
+        - name: "KubeEvent"
+          description: "A notable Kubernetes event (CrashLoopBackOff, OOMKilled, FailedScheduling) — from Loki k8s event logs or kube_events_total metric"
+        - name: "Database"
+          description: "A data store (PostgreSQL, MySQL, Redis, MongoDB, Elasticsearch, ClickHouse) — from db.system trace attribute or pg_*/redis_*/mysql_* metric prefixes"
+        - name: "Queue"
+          description: "A message broker (Kafka, RabbitMQ, SQS, NATS, Pub/Sub) — from messaging.system trace attribute or kafka_*/rabbitmq_* metric prefixes"
+        - name: "Team"
+          description: "An engineering team or on-call group — from metric label team/owner or Kubernetes annotations"
+---
+# Non-secret configuration passed to the graphiti container as environment
+# variables. Every name here is referenced by graphiti.yaml above.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: graphiti-env
+  labels:
+    app: graphiti
+data:
+  # OpenAI-compatible endpoint base URL (no trailing slash).
+  LLM_BASE_URL: https://api.openai.com/v1
+  LLM_MODEL: gpt-4o
+  EMBEDDING_MODEL: text-embedding-3-large
+  EMBEDDING_DIM: "1024"
+  GRAPHITI_GROUP_ID: main
+  NEO4J_URI: bolt://neo4j:7687
+  NEO4J_USER: neo4j
+  NEO4J_DATABASE: neo4j
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: graphiti
+  labels:
+    app.kubernetes.io/name: graphiti
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: graphiti
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: graphiti
+  labels:
+    app.kubernetes.io/name: graphiti
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: graphiti
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: graphiti
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: graphiti
+          # Pin an immutable version tag (for example :0.3.28) for reproducible
+          # deploys. `latest` moves; Always pulls it on every pod start.
+          image: ghcr.io/consensys/ask-o11y-plugin/graphiti:latest
+          imagePullPolicy: Always
+          command: ["uv", "run", "--no-sync", "main.py"]
+          args: ["--config", "/config/graphiti.yaml"]
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          # Without probes a wedged event loop stays Running forever. On
+          # 2026-11-03 a hung CallToolRequest blocked every client for 3 days.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          envFrom:
+            - configMapRef:
+                name: graphiti-env
+          env:
+            # LLM_API_KEY is referenced as ${LLM_API_KEY} in graphiti.yaml.
+            - name: LLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ask-o11y-llm
+                  key: LLM_API_KEY
+            # NEO4J_PASSWORD is referenced as ${NEO4J_PASSWORD} in graphiti.yaml.
+            - name: NEO4J_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: neo4j-credentials
+                  key: NEO4J_PASSWORD
+            # Writable paths for uv under a read-only root filesystem.
+            - name: HOME
+              value: /tmp
+            - name: UV_CACHE_DIR
+              value: /tmp/uv-cache
+            - name: UV_COMPILE_BYTECODE
+              value: "0"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: 2
+              memory: 2Gi
+          volumeMounts:
+            - name: config
+              mountPath: /config/graphiti.yaml
+              subPath: graphiti.yaml
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: graphiti-config
+        - name: tmp
+          emptyDir: {}

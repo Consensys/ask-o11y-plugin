@@ -122,7 +122,27 @@ Agent detached request failed (404): session not found
 
 Redis is the recommended production fix. It backs chat sessions, active agent runs, share links, share rate limits, and approval coordination across replicas. Sticky sessions can reduce the symptom, but Redis is still preferred for restarts, rollouts, and approval routing.
 
-For Kubernetes examples, see:
+For Kubernetes, see the deployment guide: [deploy/README.md](deploy/README.md).
+
+### Deployments
+
+- [deploy/README.md](deploy/README.md) — the deployment guide: components,
+  secrets, configuration, verify steps, upgrades, security, and troubleshooting.
+- [deploy/k8s/](deploy/k8s/) — kustomize stack: Redis, Neo4j, Graphiti,
+  mcp-grafana, mcpo, and the configuration CronJob. Apply with
+  `kubectl apply -k deploy/k8s -n monitoring`.
+- [deploy/slack-bridge.yaml](deploy/slack-bridge.yaml) — optional Slack bridge
+  (Socket Mode).
+- [deploy/helm/](deploy/helm/) — Grafana HA Helm values and standalone Redis.
+
+Optional companion images, published to GHCR:
+
+- `ghcr.io/consensys/ask-o11y-plugin/slack-bridge` —
+  [slack-bridge/README.md](slack-bridge/README.md)
+- `ghcr.io/consensys/ask-o11y-plugin/graphiti` —
+  [graphiti/README.md](graphiti/README.md)
+
+Helm examples:
 
 - `deploy/helm/grafana-values-ask-o11y-ha.yaml`
 - `deploy/helm/redis.yaml`
@@ -148,7 +168,7 @@ Minimal Grafana Alloy scrape config:
 
 ```river
 prometheus.scrape "asko11y_plugin" {
-  targets      = [{ "__address__" = "grafana.internal:3000" }]
+  targets      = [{ "__address__" = "grafana.example.com:3000" }]
   metrics_path = "/api/plugins/consensys-asko11y-app/metrics"
   forward_to   = [prometheus.remote_write.mimir.receiver]
 }
@@ -212,7 +232,7 @@ You can configure ask-o11y as a remote MCP server in your MCP client (e.g., Clau
   "command": "npx",
   "args": [
     "-y", "mcp-remote",
-    "https://grafana.o11y.web3factory.consensys.net/api/plugins/consensys-asko11y-app/resources/mcp",
+    "https://grafana.example.com/api/plugins/consensys-asko11y-app/resources/mcp",
     "--header", "Authorization: Bearer glsa_XXXXXXXXX"
   ]
 }

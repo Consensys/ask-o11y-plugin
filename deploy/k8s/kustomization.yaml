@@ -1,0 +1,20 @@
+# Core Ask O11y self-hosted stack: Redis, Neo4j, Graphiti, external
+# mcp-grafana and mcpo.
+#
+# Create the Secrets named below in the target namespace before you apply:
+#
+#   ask-o11y-llm        -> LLM_API_KEY
+#   neo4j-credentials   -> NEO4J_AUTH (neo4j/<password>), NEO4J_PASSWORD
+#   mcp-grafana         -> GRAFANA_USERNAME, GRAFANA_PASSWORD
+#
+# A bare apply without them leaves pods in CreateContainerConfigError.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - redis.yaml
+  - neo4j.yaml
+  - graphiti.yaml
+  - mcp-grafana.yaml
+  - mcpo.yaml
+  - network-policies.yaml
+  - grafana-config-cronjob.yaml

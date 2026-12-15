@@ -41,7 +41,7 @@ services:
       - grafana
 
   graphiti:
-    build: ./docker/graphiti
+    build: ./graphiti
     ports:
       - '127.0.0.1:8002:8000'
     environment:

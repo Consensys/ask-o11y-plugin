@@ -1,0 +1,65 @@
+# Optional Prometheus Operator ServiceMonitors. This file is NOT included in
+# kustomization.yaml by default. Apply it separately after you adjust the
+# namespace, the Prometheus Operator labels, and the labels used to select the
+# Grafana and mcp-grafana Services.
+#
+# Scrape endpoints:
+#   - Grafana Ask O11y plugin metrics (Grafana core endpoint, not the plugin's
+#     own /metrics):
+#       GET <grafana-scheme>://<grafana-service>:<service-port>/api/plugins/consensys-asko11y-app/metrics
+#       Requires HTTP basic auth with a Grafana user that can access the plugin.
+#   - mcp-grafana metrics:
+#       GET http://mcp-grafana.<namespace>.svc.cluster.local:9090/metrics
+#       Unauthenticated; served by the mcp-grafana Service port "metrics" (9090).
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ask-o11y-metrics
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: ask-o11y-metrics
+spec:
+  endpoints:
+    - port: service
+      path: /api/plugins/consensys-asko11y-app/metrics
+      scheme: http
+      honorLabels: true
+      # The plugin metrics endpoint requires an authenticated Grafana session.
+      # Adjust the secret namespace/key names if you use a different secret.
+      basicAuth:
+        username:
+          name: mcp-grafana
+          key: GRAFANA_USERNAME
+        password:
+          name: mcp-grafana
+          key: GRAFANA_PASSWORD
+  selector:
+    # Adjust these labels to match your Grafana Service. A typical Grafana
+    # Helm chart Service has app.kubernetes.io/name: grafana.
+    matchLabels:
+      app.kubernetes.io/name: grafana
+  namespaceSelector:
+    # Adjust to the namespace that contains the Grafana Service.
+    matchNames:
+      - monitoring
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: mcp-grafana
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: mcp-grafana
+spec:
+  endpoints:
+    - port: metrics
+      path: /metrics
+      scheme: http
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-grafana
+  namespaceSelector:
+    # Adjust to the namespace where deploy/k8s deploys mcp-grafana.
+    matchNames:
+      - monitoring

@@ -1,0 +1,314 @@
+# Configures the grafana-llm-app and consensys-asko11y-app plugin settings
+# for every Grafana organization.
+#
+# Prerequisites:
+#   - Grafana is reachable at GRAFANA_URL and mounted with both plugins.
+#   - Secret mcp-grafana provides GRAFANA_USERNAME (Grafana admin) and
+#     GRAFANA_PASSWORD.
+#   - Secret ask-o11y-llm provides LLM_API_KEY.
+#
+# All values below are public defaults. Override the ConfigMap for your
+# environment.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ask-o11y-configure
+  labels:
+    app.kubernetes.io/name: ask-o11y-configure
+    app.kubernetes.io/part-of: ask-o11y
+data:
+  # Base URL of the Grafana instance that hosts the plugins.
+  GRAFANA_URL: "http://grafana.monitoring.svc.cluster.local:3000"
+  # OpenAI-compatible LLM endpoint. Change to your gateway if you use one.
+  LLM_BASE_URL: "https://api.openai.com/v1"
+  # Model mapped to the plugin's "base" model slot (fast/cheap model).
+  LLM_MODEL_BASE: "gpt-4o-mini"
+  # Model mapped to the plugin's "large" model slot (default model).
+  LLM_MODEL_LARGE: "gpt-4o"
+  # MCP endpoint for the mcp-grafana service in the target namespace.
+  MCP_GRAFANA_URL: "http://mcp-grafana:8000/mcp"
+  # MCP endpoint for the Graphiti knowledge-graph service.
+  GRAPHITI_URL: "http://graphiti:8000/mcp"
+  # Base URL of the mcpo service. Plugin appends /fetch and /web-search.
+  MCPO_URL: "http://mcpo:8000"
+  # Redis URL used by the plugin for caching and session state.
+  REDIS_URL: "redis://redis:6379/0"
+  # Tool approval policy: "disabled", "approval-gated-writes", or "approval-gated-all".
+  APPROVAL_POLICY: "approval-gated-writes"
+  # Maximum total tokens allowed in one agent conversation.
+  MAX_TOTAL_TOKENS: "64000"
+  # Route plugin requests over the Grafana pod loopback ("true"/"false").
+  # Set false when Grafana is directly reachable from the plugin.
+  USE_LOCAL_GRAFANA_URL: "false"
+  # Grafana port used when USE_LOCAL_GRAFANA_URL is true.
+  LOCAL_GRAFANA_PORT: "3000"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ask-o11y-configure-script
+  labels:
+    app.kubernetes.io/name: ask-o11y-configure
+    app.kubernetes.io/part-of: ask-o11y
+data:
+  configure-ask-o11y.sh: |
+    #!/bin/bash
+    set -euo pipefail
+
+    # Validate required environment variables.
+    required_vars=(
+      GRAFANA_URL
+      GRAFANA_USERNAME
+      GRAFANA_PASSWORD
+      LLM_API_KEY
+      LLM_BASE_URL
+      LLM_MODEL_BASE
+      LLM_MODEL_LARGE
+      MCP_GRAFANA_URL
+      GRAPHITI_URL
+      MCPO_URL
+      REDIS_URL
+      APPROVAL_POLICY
+      MAX_TOTAL_TOKENS
+      USE_LOCAL_GRAFANA_URL
+      LOCAL_GRAFANA_PORT
+    )
+    missing=0
+    for var in "${required_vars[@]}"; do
+      if [ -z "${!var:-}" ]; then
+        echo "Error: ${var} is required" >&2
+        missing=1
+      fi
+    done
+    if [ "$missing" -ne 0 ]; then
+      exit 1
+    fi
+
+    GRAFANA_URL="${GRAFANA_URL%/}"
+    MCPO_URL="${MCPO_URL%/}"
+    AUTH="${GRAFANA_USERNAME}:${GRAFANA_PASSWORD}"
+
+    # Discover all Grafana organizations (paginated).
+    # Response bodies are never logged: they can contain secrets or untrusted
+    # content. Log only the HTTP status and fixed local diagnostics.
+    ORGS_FILE=$(mktemp)
+    echo '[]' > "$ORGS_FILE"
+    PAGE_FILE=$(mktemp)
+    MERGE_FILE=$(mktemp)
+    RESPONSE_FILE=""
+    cleanup() {
+      rm -f "$ORGS_FILE" "$PAGE_FILE" "$MERGE_FILE"
+      if [ -n "$RESPONSE_FILE" ]; then
+        rm -f "$RESPONSE_FILE"
+      fi
+    }
+    trap cleanup EXIT
+
+    PERPAGE=100
+    PAGE=1
+    MAX_PAGES=1000
+    while :; do
+      if [ "$PAGE" -gt "$MAX_PAGES" ]; then
+        echo "Error: organization pagination exceeded ${MAX_PAGES} pages" >&2
+        exit 1
+      fi
+      HTTP_CODE=$(curl -sS -w "%{http_code}" -o "$PAGE_FILE" \
+        -u "$AUTH" \
+        "${GRAFANA_URL}/api/orgs?perpage=${PERPAGE}&page=${PAGE}")
+      if [ "$HTTP_CODE" -ne 200 ]; then
+        echo "Error: failed to list organizations on page ${PAGE} (HTTP ${HTTP_CODE})" >&2
+        exit 1
+      fi
+      if ! jq -e 'type == "array"' "$PAGE_FILE" >/dev/null 2>&1; then
+        echo "Error: organizations response on page ${PAGE} is not a valid JSON array" >&2
+        exit 1
+      fi
+      PAGE_COUNT=$(jq 'length' "$PAGE_FILE")
+      jq -s '.[0] + .[1]' "$ORGS_FILE" "$PAGE_FILE" > "$MERGE_FILE"
+      mv "$MERGE_FILE" "$ORGS_FILE"
+      MERGE_FILE=$(mktemp)
+      if [ "$PAGE_COUNT" -eq 0 ] || [ "$PAGE_COUNT" -lt "$PERPAGE" ]; then
+        break
+      fi
+      PAGE=$((PAGE + 1))
+    done
+
+    post_settings() {
+      local org_name="$1"
+      local org_id="$2"
+      local plugin="$3"
+      local payload="$4"
+      local http_code
+      RESPONSE_FILE=$(mktemp)
+
+      http_code=$(curl -sS -w "%{http_code}" -o "$RESPONSE_FILE" \
+        -u "$AUTH" \
+        -H "Content-Type: application/json" \
+        -H "x-grafana-org-id: ${org_id}" \
+        -X POST \
+        -d "$payload" \
+        "${GRAFANA_URL}/api/plugins/${plugin}/settings")
+
+      if [ "$http_code" -eq 200 ] || [ "$http_code" -eq 201 ]; then
+        echo "OK: configured ${plugin} for org ${org_name} (id ${org_id}, HTTP ${http_code})"
+      else
+        echo "Error: failed to configure ${plugin} for org ${org_name} (id ${org_id}, HTTP ${http_code})" >&2
+        rm -f "$RESPONSE_FILE"
+        RESPONSE_FILE=""
+        exit 1
+      fi
+      rm -f "$RESPONSE_FILE"
+      RESPONSE_FILE=""
+    }
+
+    ORG_COUNT=$(jq 'length' "$ORGS_FILE")
+    echo "Found ${ORG_COUNT} organization(s)"
+
+    while IFS=$'\t' read -r org_id org_name; do
+      # Sanitize control characters before logging the untrusted org name.
+      org_name=$(printf '%s' "$org_name" | tr -c '[:print:]' '?')
+      echo "Configuring org ${org_name} (id ${org_id})"
+
+      # grafana-llm-app settings for this org.
+      LLM_PAYLOAD=$(jq -n \
+        --arg llmBaseURL "$LLM_BASE_URL" \
+        --arg modelBase "$LLM_MODEL_BASE" \
+        --arg modelLarge "$LLM_MODEL_LARGE" \
+        --arg openAIKey "$LLM_API_KEY" \
+        '{
+          enabled: true,
+          pinned: true,
+          jsonData: {
+            provider: "custom",
+            openAI: {
+              disabled: false,
+              url: $llmBaseURL
+            },
+            models: {
+              default: "large",
+              mapping: {
+                base: $modelBase,
+                large: $modelLarge
+              }
+            }
+          },
+          secureJsonData: {
+            openAIKey: $openAIKey
+          }
+        }')
+      post_settings "$org_name" "$org_id" "grafana-llm-app" "$LLM_PAYLOAD"
+
+      # consensys-asko11y-app settings for this org.
+      ASKO11Y_PAYLOAD=$(jq -n \
+        --arg approvalPolicy "$APPROVAL_POLICY" \
+        --arg maxTotalTokens "$MAX_TOTAL_TOKENS" \
+        --arg useLocalGrafanaURL "$USE_LOCAL_GRAFANA_URL" \
+        --arg localGrafanaPort "$LOCAL_GRAFANA_PORT" \
+        --arg mcpGrafanaURL "$MCP_GRAFANA_URL" \
+        --arg graphitiURL "$GRAPHITI_URL" \
+        --arg mcpoURL "$MCPO_URL" \
+        --arg redisURL "$REDIS_URL" \
+        '{
+          enabled: true,
+          pinned: true,
+          jsonData: {
+            approvalPolicy: $approvalPolicy,
+            maxTotalTokens: ($maxTotalTokens | tonumber),
+            useLocalGrafanaURL: ($useLocalGrafanaURL | ascii_downcase == "true"),
+            localGrafanaPort: ($localGrafanaPort | tonumber),
+            mcpServers: [
+              {
+                enabled: true,
+                id: "grafana",
+                name: "grafana",
+                type: "streamable-http",
+                url: $mcpGrafanaURL,
+                timeoutSeconds: 90
+              },
+              {
+                enabled: true,
+                id: "graphiti",
+                name: "Graphiti Knowledge Graph",
+                type: "streamable-http",
+                url: $graphitiURL,
+                headers: {
+                  Host: "localhost:8000"
+                }
+              },
+              {
+                enabled: true,
+                id: "fetch",
+                name: "fetch Server",
+                type: "openapi",
+                url: ($mcpoURL + "/fetch")
+              },
+              {
+                enabled: true,
+                id: "web-search",
+                name: "web-search Server",
+                type: "openapi",
+                url: ($mcpoURL + "/web-search")
+              }
+            ]
+          },
+          secureJsonData: {
+            redisURL: $redisURL
+          }
+        }')
+      post_settings "$org_name" "$org_id" "consensys-asko11y-app" "$ASKO11Y_PAYLOAD"
+    done < <(jq -r '.[] | "\(.id)\t\(.name)"' "$ORGS_FILE")
+
+    rm -f "$ORGS_FILE"
+    echo "Configuration complete"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ask-o11y-configure
+  labels:
+    app.kubernetes.io/name: ask-o11y-configure
+    app.kubernetes.io/part-of: ask-o11y
+spec:
+  schedule: "0 */6 * * *"
+  # Set suspend: true if plugin settings are managed manually in the Grafana UI.
+  suspend: false
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: ask-o11y-configure
+            app.kubernetes.io/part-of: ask-o11y
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: OnFailure
+          containers:
+            - name: configure
+              image: alpine:3.20
+              command:
+                - sh
+                - -c
+                - apk add --no-cache bash curl jq >/dev/null && bash /scripts/configure-ask-o11y.sh
+              securityContext:
+                allowPrivilegeEscalation: false
+              envFrom:
+                - configMapRef:
+                    name: ask-o11y-configure
+                - secretRef:
+                    name: mcp-grafana
+                - secretRef:
+                    name: ask-o11y-llm
+              volumeMounts:
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: script
+              configMap:
+                name: ask-o11y-configure-script
+                defaultMode: 0755

@@ -1,0 +1,11 @@
+README.md
+.dockerignore
+.git
+.env
+.env.*
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/*.test.py
+**/tests
+*.log

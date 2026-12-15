@@ -1,0 +1,178 @@
+# Ask O11y Neo4j: graph database for the Graphiti service.
+#
+# A single replica with a PersistentVolumeClaim. The Recreate strategy
+# releases the ReadWriteOnce volume before the new pod starts.
+#
+# The database password is NOT in this file. Create the Secret once, in the
+# same namespace, before the first apply:
+#
+#   kubectl create secret generic neo4j-credentials \
+#     --from-literal=NEO4J_AUTH=neo4j/<password> \
+#     --from-literal=NEO4J_PASSWORD=<password>
+#
+# A bare apply without it leaves the pod in CreateContainerConfigError.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: neo4j-config
+  labels:
+    app.kubernetes.io/name: neo4j
+data:
+  neo4j.conf: |
+    server.config.strict_validation.enabled=false
+    server.default_listen_address=0.0.0.0
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: neo4j-data
+  labels:
+    app.kubernetes.io/name: neo4j
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 50Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: neo4j
+  labels:
+    app.kubernetes.io/name: neo4j
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: neo4j
+  ports:
+    - name: bolt
+      port: 7687
+      targetPort: bolt
+      protocol: TCP
+    - name: http
+      port: 7474
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: neo4j
+  labels:
+    app.kubernetes.io/name: neo4j
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: neo4j
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: neo4j
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # The `neo4j` user in the neo4j:5.26.0 image.
+        runAsUser: 7474
+        runAsGroup: 7474
+        fsGroup: 7474
+      initContainers:
+        # The root filesystem is read-only, so copy neo4j.conf from the
+        # ConfigMap into the writable conf emptyDir before Neo4j starts.
+        - name: copy-neo4j-conf
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args: ["cp /config-source/neo4j.conf /etc/neo4j/conf/neo4j.conf"]
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 7474
+            runAsGroup: 7474
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: neo4j-conf
+              mountPath: /etc/neo4j/conf
+            - name: neo4j-config
+              mountPath: /config-source
+              readOnly: true
+      containers:
+        - name: neo4j
+          image: neo4j:5.26.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: bolt
+              containerPort: 7687
+              protocol: TCP
+            - name: http
+              containerPort: 7474
+              protocol: TCP
+          envFrom:
+            - secretRef:
+                name: neo4j-credentials
+          env:
+            - name: NEO4J_CONF
+              value: /etc/neo4j/conf
+          readinessProbe:
+            tcpSocket:
+              port: bolt
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            tcpSocket:
+              port: bolt
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 7474
+            runAsGroup: 7474
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          volumeMounts:
+            - name: neo4j-conf
+              mountPath: /etc/neo4j/conf
+            - name: neo4j-conf
+              mountPath: /var/lib/neo4j/conf
+            - name: neo4j-config
+              mountPath: /config-source
+              readOnly: true
+            - name: data
+              mountPath: /data
+            - name: logs
+              mountPath: /logs
+            - name: logs
+              mountPath: /var/lib/neo4j/logs
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: neo4j-conf
+          emptyDir: {}
+        - name: neo4j-config
+          configMap:
+            name: neo4j-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: neo4j-data
+        - name: logs
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

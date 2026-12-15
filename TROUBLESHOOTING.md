@@ -154,7 +154,7 @@ Ask O11y does not work without the Grafana LLM app. Install and configure the LL
 4. Test MCP connectivity:
 
    ```bash
-   docker exec grafana curl http://mcp-grafana:8000/mcp/health
+   docker exec grafana curl http://mcp-grafana:8000/healthz
    ```
 
 5. Check containers are on the same Docker network:
@@ -210,7 +210,7 @@ apps:
       redisURL: redis://redis:6379/0
 ```
 
-For Kubernetes examples, see `deploy/helm/grafana-values-ask-o11y-ha.yaml` and `deploy/helm/redis.yaml`. Validate the Grafana values example with:
+For Kubernetes, see [deploy/README.md](deploy/README.md) for the full deployment guide. The Helm examples are `deploy/helm/grafana-values-ask-o11y-ha.yaml` and `deploy/helm/redis.yaml`; the kustomize stack is in `deploy/k8s/`. Validate the Grafana values example with:
 
 ```bash
 helm repo add grafana https://grafana.github.io/helm-charts

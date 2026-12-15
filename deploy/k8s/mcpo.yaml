@@ -1,0 +1,206 @@
+# Ask O11y mcpo: turns MCP stdio servers into OpenAPI HTTP endpoints.
+#
+# The servers below are generic and need no credentials. The NetworkPolicy
+# limits ingress to Grafana pods on port 8000.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mcpo-config
+  labels:
+    app.kubernetes.io/name: mcpo
+data:
+  config.json: |
+    {
+      "mcpServers": {
+        "fetch": {
+          "command": "uvx",
+          "args": ["mcp-server-fetch"]
+        },
+        "time": {
+          "command": "uvx",
+          "args": ["mcp-server-time", "--local-timezone=UTC"]
+        },
+        "sequential-thinking": {
+          "command": "npx",
+          "args": [
+            "-y",
+            "@modelcontextprotocol/server-sequential-thinking"
+          ]
+        },
+        "web-search": {
+          "command": "uvx",
+          "args": ["duckduckgo-mcp-server"]
+        }
+      }
+    }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcpo
+  labels:
+    app.kubernetes.io/name: mcpo
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: mcpo
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP
+---
+# Only Grafana pods may call mcpo. Adjust the podSelector to the labels of
+# your Grafana pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mcpo-ingress
+  labels:
+    app.kubernetes.io/name: mcpo
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mcpo
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: grafana
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcpo
+  labels:
+    app.kubernetes.io/name: mcpo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mcpo
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mcpo
+    spec:
+      automountServiceAccountToken: false
+      initContainers:
+        - name: patch-mcpo-embedded-resource
+          # Same image as the main container so the venv layout/Python version
+          # match exactly. Applies open-webui/mcpo#205 (unmerged upstream) so
+          # EmbeddedResource tool results return actual content instead of a
+          # placeholder string. Remove this once the PR merges and the image
+          # is bumped.
+          image: ghcr.io/open-webui/mcpo:git-91e8f94
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              SRC=/app/.venv/lib/python3.12/site-packages/mcpo
+              cp -r "$SRC" /patched/mcpo
+              python3 - "/patched/mcpo/utils/main.py" <<'PY'
+              import sys
+              path = sys.argv[1]
+              lines = open(path).read().split("\n")
+              target = 'response.append("Embedded resource not supported yet.")'
+              idx = next((i for i, l in enumerate(lines) if target in l), None)
+              if idx is None or "TODO: Handle embedded resources" not in lines[idx - 1]:
+                  raise SystemExit("patch target not found in " + path + " - mcpo image likely changed, update the patch")
+              indent = lines[idx][: len(lines[idx]) - len(lines[idx].lstrip())]
+              b, b4, b8 = indent, indent + "    ", indent + "        "
+              replacement = [
+                  b + "resource = content.resource",
+                  b + "if isinstance(resource, types.TextResourceContents):",
+                  b4 + "resource_data = {",
+                  b8 + '"type": "text_resource",',
+                  b8 + '"uri": str(resource.uri),',
+                  b8 + '"text": resource.text,',
+                  b8 + '"mimeType": resource.mimeType,',
+                  b4 + "}",
+                  b + "elif isinstance(resource, types.BlobResourceContents):",
+                  b4 + "resource_data = {",
+                  b8 + '"type": "blob_resource",',
+                  b8 + '"uri": str(resource.uri),',
+                  b8 + '"data": f"data:{resource.mimeType or \'application/octet-stream\'};base64,{resource.blob}",',
+                  b8 + '"mimeType": resource.mimeType,',
+                  b4 + "}",
+                  b + "else:",
+                  b4 + "resource_data = {",
+                  b8 + '"type": "unknown_resource",',
+                  b8 + '"error": "Unsupported resource type",',
+                  b4 + "}",
+                  b + "if content.annotations:",
+                  b4 + 'resource_data["annotations"] = content.annotations.model_dump()',
+                  b + "if content.meta:",
+                  b4 + 'resource_data["meta"] = content.meta',
+                  b + "response.append(resource_data)",
+              ]
+              lines[idx - 1 : idx + 1] = replacement
+              open(path, "w").write("\n".join(lines))
+              PY
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: mcpo-patched
+              mountPath: /patched
+      containers:
+        - name: mcpo
+          image: ghcr.io/open-webui/mcpo:git-91e8f94
+          imagePullPolicy: IfNotPresent
+          args:
+            - "--config"
+            - "/config.json"
+            - "--port"
+            - "8000"
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          # mcpo installs each MCP server on demand via uvx/npx at connection
+          # time (writes to $HOME/.cache, $HOME/.npm, /tmp), so root stays
+          # read-only but those paths are backed by writable emptyDir volumes.
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 300Mi
+            limits:
+              cpu: 2
+              memory: 2Gi
+          volumeMounts:
+            - name: config
+              mountPath: /config.json
+              subPath: config.json
+              readOnly: true
+            - name: mcpo-patched
+              mountPath: /app/.venv/lib/python3.12/site-packages/mcpo
+              subPath: mcpo
+              readOnly: true
+            - name: home
+              mountPath: /root
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: mcpo-config
+        - name: mcpo-patched
+          emptyDir: {}
+        - name: home
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
