@@ -103,7 +103,8 @@ jobs:
           outputs: ${{ github.event_name != 'pull_request' && 'type=image,push=true' || '' }}
           provenance: false
           cache-from: type=gha,scope=slack-bridge-${{ matrix.build.slug }}
-          cache-to: type=gha,mode=max,scope=slack-bridge-${{ matrix.build.slug }}
+          # Never write cache from a pull_request build (cache poisoning).
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,mode=max,scope=slack-bridge-{0}', matrix.build.slug) || '' }}
 
   merge:
     needs: build

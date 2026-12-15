@@ -1,22 +1,33 @@
-# Builds the Graphiti MCP server from source instead of consuming
-# zepai/knowledge-graph-mcp:1.1.0-standalone, which bakes in the mcp_server
-# "providers" and "azure" extras (anthropic/groq/voyageai/google-genai and,
-# via sentence-transformers, PyTorch) regardless of which provider is
-# actually configured. We only ever use provider: "openai" (routed through
-# litellm — see provisioning/.config/graphiti.yaml), which is a base
-# dependency needing none of that, so building without those extras drops
-# the image from ~6.4GB back to roughly its original ~200MB.
+# Graphiti MCP server, built from source on python:3.11-slim-bookworm.
+#
+# Why from source: the upstream zepai/knowledge-graph-mcp:1.1.0-standalone
+# image bakes in the mcp_server "providers" and "azure" extras
+# (anthropic/groq/voyageai/google-genai and, via sentence-transformers,
+# PyTorch) regardless of which provider is configured. This image uses only
+# provider: "openai" (routed through litellm — see
+# provisioning/.config/graphiti.yaml), which is a base dependency needing
+# none of that. Building without those extras drops the image from ~6.4GB
+# to roughly ~200MB.
+# Pin the uv version so a new uv release cannot change the resolver output
+# or the lock-file format. Override with --build-arg UV_VERSION=<x.y.z>.
+ARG UV_VERSION=0.9.5
+FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
+
 FROM python:3.11-slim-bookworm
 
+# OCI image metadata, so registries and scanners can identify the image.
+LABEL org.opencontainers.image.title="Ask O11y Graphiti MCP server" \
+      org.opencontainers.image.description="Graphiti knowledge-graph MCP server (streamable HTTP transport) for Ask O11y" \
+      org.opencontainers.image.source="https://github.com/Consensys/ask-o11y-plugin" \
+      org.opencontainers.image.licenses="MIT"
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
     ca-certificates \
     git \
     && rm -rf /var/lib/apt/lists/*
 
-ADD https://astral.sh/uv/install.sh /uv-installer.sh
-RUN sh /uv-installer.sh && rm /uv-installer.sh
-ENV PATH="/root/.local/bin:${PATH}"
+COPY --from=uv /uv /usr/local/bin/uv
+COPY --from=uv /uvx /usr/local/bin/uvx
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -56,12 +67,12 @@ RUN sed -i '/\[tool\.uv\.sources\]/,/graphiti-core/d' pyproject.toml \
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --no-group dev
 
-RUN pip install --no-cache-dir py-spy
+# py-spy lets an operator profile a running container without root.
+RUN pip install --no-cache-dir py-spy==0.4.4
 
+# Runtime drops root: uid/gid 1000 owns the app tree and the writable home.
 RUN groupadd --system --gid 1000 graphiti \
     && useradd --system --uid 1000 --gid graphiti --home-dir /tmp --shell /usr/sbin/nologin graphiti \
-    && cp /root/.local/bin/uv /usr/local/bin/uv \
-    && cp /root/.local/bin/uvx /usr/local/bin/uvx \
     && chown -R 1000:1000 /app/mcp
 
 ENV HOME=/tmp \
@@ -72,5 +83,7 @@ ENV HOME=/tmp \
 
 USER 1000:1000
 
+# The HTTP transport listens on 0.0.0.0:8000 (server.port in config.yaml).
+# Health probe: GET /health. The MCP endpoint is POST /mcp.
 EXPOSE 8000
 CMD ["uv", "run", "--no-sync", "main.py"]

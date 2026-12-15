@@ -1,5 +1,7 @@
 # Ask O11y Slack bridge
 
+## Overview
+
 A Slack Bolt app in **Socket Mode**. An `@Ask O11y` mention starts a real agent
 run in the plugin, reads its event stream, and answers in the thread.
 
@@ -19,7 +21,9 @@ sequenceDiagram
     B->>S: answer in the thread, reaction white_check_mark
 ```
 
-## Create the Slack app
+## Configuration
+
+### Create the Slack app
 
 1. Open <https://api.slack.com/apps> and choose **Create New App → From an app
    manifest**.
@@ -34,7 +38,7 @@ Reinstall the app after every manifest change. A new scope does not apply until
 the reinstall. Private channels are not supported yet: the manifest does not
 request `groups:history` or `message.groups`.
 
-## Tokens
+### Tokens
 
 - `SLACK_BOT_TOKEN` — `xoxb-…`, from *OAuth & Permissions*. Changes on every reinstall.
 - `SLACK_APP_TOKEN` — `xapp-…`, from *Basic Information → App-Level Tokens*, with the
@@ -50,7 +54,7 @@ The app subscribes four bot events: `app_mention`, `message.channels`,
 `message_deleted`, so it can stop a question a user retracts. Reinstall the app
 after a manifest change.
 
-## Grafana
+### Grafana
 
 | Variable | Required | Default | Meaning |
 | --- | --- | --- | --- |
@@ -215,7 +219,7 @@ The event stream is at-most-once. If it closes with no `done` or `error` frame,
 read it again: the replay list is complete. The bridge does this itself, with a
 bounded reconnect budget.
 
-## Deploy
+## Build
 
 The bridge uses Socket Mode: it dials out to Slack. It needs no Ingress, no
 public port and no TLS certificate. Keep `/healthz` and `/readyz` reachable
@@ -227,7 +231,7 @@ Build the image (from the repository root):
 docker build -t ask-o11y-slack-bridge:latest ./slack-bridge
 ```
 
-### Published image
+## Published image
 
 CI builds this image and publishes it to the GitHub Container Registry on every
 push to `main`, and on every `v*` tag:
@@ -252,6 +256,11 @@ no login is needed to pull:
 ```bash
 docker run --env-file .env ghcr.io/consensys/ask-o11y-plugin/slack-bridge:latest
 ```
+
+## Deploy
+
+See [deploy/README.md](../deploy/README.md) for the full deployment guide,
+including the core Ask O11y stack.
 
 The container publishes no port. The service dials out to Slack, and `/healthz`
 and `/readyz` bind `8081` inside the container only.
@@ -278,4 +287,15 @@ address, and set `GRAFANA_PUBLIC_URL` there too when the two differ.
 **One replica only.** The run registry and the cancel map live in process
 memory. A second replica would accept a cancel for a run it does not own, so
 `replicas` must stay at `1`.
+
+## Optional companion images
+
+Ask O11y ships one other optional companion image:
+
+- [Graphiti MCP server](../graphiti/README.md) —
+  `ghcr.io/consensys/ask-o11y-plugin/graphiti`, the knowledge-graph backend for
+  the plugin. Manifest: `deploy/k8s/graphiti.yaml`.
+
+Both images publish to the same registry path prefix and share the same tag
+scheme. See [deploy/README.md](../deploy/README.md) for the deployment guide.
 

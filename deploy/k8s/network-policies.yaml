@@ -1,0 +1,101 @@
+# Ingress NetworkPolicies for the Ask O11y core stack. A CNI that enforces
+# NetworkPolicy is required. Adjust pod labels to match your Grafana pods.
+---
+# Redis accepts connections on 6379 only from Grafana pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis-ingress
+  labels:
+    app.kubernetes.io/name: redis
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: redis
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: grafana
+      ports:
+        - protocol: TCP
+          port: 6379
+---
+# Graphiti accepts connections on 8000 only from Grafana pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: graphiti-ingress
+  labels:
+    app.kubernetes.io/name: graphiti
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: graphiti
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: grafana
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+# Neo4j accepts bolt connections on 7687 only from Graphiti pods. The HTTP
+# browser port 7474 is not allowed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: neo4j-ingress
+  labels:
+    app.kubernetes.io/name: neo4j
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: neo4j
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: graphiti
+      ports:
+        - protocol: TCP
+          port: 7687
+---
+# mcp-grafana: MCP and metrics from Grafana and monitoring, healthz from all.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mcp-grafana-ingress
+  labels:
+    app.kubernetes.io/name: mcp-grafana
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-grafana
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: grafana
+      ports:
+        - protocol: TCP
+          port: 8000
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 9090
+    - ports:
+        - protocol: TCP
+          port: 8081

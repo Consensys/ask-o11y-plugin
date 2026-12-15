@@ -162,7 +162,7 @@ apps:
 
 Redis shares sessions, detached agent runs, share metadata, rate limits, and approval coordination between replicas. If Redis is not configured, in-memory state is local to each Grafana process and users may intermittently see `Agent detached request failed (404): session not found` when load balancing sends related requests to different replicas.
 
-Sticky sessions are an acceptable short-term mitigation, but Redis is the recommended production configuration. See `deploy/helm/` in the repository for Grafana Helm chart examples and optional Graphiti MCP wiring.
+Sticky sessions are an acceptable short-term mitigation, but Redis is the recommended production configuration. See [the deployment guide](https://github.com/Consensys/ask-o11y-plugin/blob/main/deploy/README.md), and `deploy/k8s/` and `deploy/helm/` in the repository for the Kubernetes manifests and Grafana Helm chart examples with optional Graphiti MCP wiring.
 
 ## Alert Investigation Links
 
