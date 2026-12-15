@@ -443,7 +443,7 @@ kubectl rollout status deployment/<name> -n monitoring
 ## Security
 
 - Redis, Neo4j, Graphiti, and the Slack bridge run as non-root (uids 999,
-  7478, 1000, and 65532). They drop all capabilities, set
+  7474, 1000, and 65532). They drop all capabilities, set
   `allowPrivilegeEscalation: false`, and use `readOnlyRootFilesystem: true`.
 - The mcpo containers drop all capabilities, set
   `allowPrivilegeEscalation: false`, and use `readOnlyRootFilesystem: true`,

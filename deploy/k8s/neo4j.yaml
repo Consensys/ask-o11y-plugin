@@ -77,9 +77,9 @@ spec:
       securityContext:
         runAsNonRoot: true
         # The `neo4j` user in the neo4j:5.26.0 image.
-        runAsUser: 7478
-        runAsGroup: 7478
-        fsGroup: 7478
+        runAsUser: 7474
+        runAsGroup: 7474
+        fsGroup: 7474
       initContainers:
         # The root filesystem is read-only, so copy neo4j.conf from the
         # ConfigMap into the writable conf emptyDir before Neo4j starts.
@@ -89,8 +89,8 @@ spec:
           args: ["cp /config-source/neo4j.conf /etc/neo4j/conf/neo4j.conf"]
           securityContext:
             runAsNonRoot: true
-            runAsUser: 7478
-            runAsGroup: 7478
+            runAsUser: 7474
+            runAsGroup: 7474
             readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
             capabilities:
@@ -134,8 +134,8 @@ spec:
             failureThreshold: 5
           securityContext:
             runAsNonRoot: true
-            runAsUser: 7478
-            runAsGroup: 7478
+            runAsUser: 7474
+            runAsGroup: 7474
             readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
             capabilities:

@@ -89,34 +89,60 @@ data:
     MCPO_URL="${MCPO_URL%/}"
     AUTH="${GRAFANA_USERNAME}:${GRAFANA_PASSWORD}"
 
-    # Discover all Grafana organizations.
+    # Discover all Grafana organizations (paginated).
+    # Response bodies are never logged: they can contain secrets or untrusted
+    # content. Log only the HTTP status and fixed local diagnostics.
     ORGS_FILE=$(mktemp)
-    HTTP_CODE=$(curl -sS -w "%{http_code}" -o "$ORGS_FILE" \
-      -u "$AUTH" \
-      "${GRAFANA_URL}/api/orgs")
-    if [ "$HTTP_CODE" -ne 200 ]; then
-      echo "Error: failed to list organizations (HTTP ${HTTP_CODE})" >&2
-      cat "$ORGS_FILE" >&2 || true
-      rm -f "$ORGS_FILE"
-      exit 1
-    fi
-    if ! jq empty "$ORGS_FILE" 2>/dev/null; then
-      echo "Error: organizations response is not valid JSON" >&2
-      cat "$ORGS_FILE" >&2 || true
-      rm -f "$ORGS_FILE"
-      exit 1
-    fi
+    echo '[]' > "$ORGS_FILE"
+    PAGE_FILE=$(mktemp)
+    MERGE_FILE=$(mktemp)
+    RESPONSE_FILE=""
+    cleanup() {
+      rm -f "$ORGS_FILE" "$PAGE_FILE" "$MERGE_FILE"
+      if [ -n "$RESPONSE_FILE" ]; then
+        rm -f "$RESPONSE_FILE"
+      fi
+    }
+    trap cleanup EXIT
+
+    PERPAGE=100
+    PAGE=1
+    MAX_PAGES=1000
+    while :; do
+      if [ "$PAGE" -gt "$MAX_PAGES" ]; then
+        echo "Error: organization pagination exceeded ${MAX_PAGES} pages" >&2
+        exit 1
+      fi
+      HTTP_CODE=$(curl -sS -w "%{http_code}" -o "$PAGE_FILE" \
+        -u "$AUTH" \
+        "${GRAFANA_URL}/api/orgs?perpage=${PERPAGE}&page=${PAGE}")
+      if [ "$HTTP_CODE" -ne 200 ]; then
+        echo "Error: failed to list organizations on page ${PAGE} (HTTP ${HTTP_CODE})" >&2
+        exit 1
+      fi
+      if ! jq -e 'type == "array"' "$PAGE_FILE" >/dev/null 2>&1; then
+        echo "Error: organizations response on page ${PAGE} is not a valid JSON array" >&2
+        exit 1
+      fi
+      PAGE_COUNT=$(jq 'length' "$PAGE_FILE")
+      jq -s '.[0] + .[1]' "$ORGS_FILE" "$PAGE_FILE" > "$MERGE_FILE"
+      mv "$MERGE_FILE" "$ORGS_FILE"
+      MERGE_FILE=$(mktemp)
+      if [ "$PAGE_COUNT" -eq 0 ] || [ "$PAGE_COUNT" -lt "$PERPAGE" ]; then
+        break
+      fi
+      PAGE=$((PAGE + 1))
+    done
 
     post_settings() {
       local org_name="$1"
       local org_id="$2"
       local plugin="$3"
       local payload="$4"
-      local response_file
       local http_code
-      response_file=$(mktemp)
+      RESPONSE_FILE=$(mktemp)
 
-      http_code=$(curl -sS -w "%{http_code}" -o "$response_file" \
+      http_code=$(curl -sS -w "%{http_code}" -o "$RESPONSE_FILE" \
         -u "$AUTH" \
         -H "Content-Type: application/json" \
         -H "x-grafana-org-id: ${org_id}" \
@@ -128,13 +154,12 @@ data:
         echo "OK: configured ${plugin} for org ${org_name} (id ${org_id}, HTTP ${http_code})"
       else
         echo "Error: failed to configure ${plugin} for org ${org_name} (id ${org_id}, HTTP ${http_code})" >&2
-        echo "Response:" >&2
-        cat "$response_file" >&2 || true
-        echo "" >&2
-        rm -f "$response_file"
+        rm -f "$RESPONSE_FILE"
+        RESPONSE_FILE=""
         exit 1
       fi
-      rm -f "$response_file"
+      rm -f "$RESPONSE_FILE"
+      RESPONSE_FILE=""
     }
 
     ORG_COUNT=$(jq 'length' "$ORGS_FILE")
