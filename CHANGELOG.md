@@ -5,6 +5,14 @@ All notable changes to the Ask O11y Grafana plugin will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.4](https://github.com/Consensys/ask-o11y-plugin/compare/v0.8.3...v0.8.4) (2026-12-15)
+
+
+### Features
+
+* **chat:** answer in Slack through a Socket Mode bridge ([#298](https://github.com/Consensys/ask-o11y-plugin/issues/298)) ([dde5e35](https://github.com/Consensys/ask-o11y-plugin/commit/dde5e35))
+* **config:** add Graphiti image and Kubernetes manifests ([#299](https://github.com/Consensys/ask-o11y-plugin/issues/299)) ([81e3a53](https://github.com/Consensys/ask-o11y-plugin/commit/81e3a53))
+
 ## [0.8.3](https://github.com/Consensys/ask-o11y-plugin/compare/v0.8.2...v0.8.3) (2026-12-11)
 
 
