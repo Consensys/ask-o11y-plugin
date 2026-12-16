@@ -26,6 +26,8 @@ export interface RuntimeSectionProps {
   validationDisabled: boolean;
   onChange: (patch: Partial<SettingsFormState>) => void;
   save: SectionSaveState;
+  /** Extra cards saved by this section's save bar, rendered before Tool discovery. */
+  children?: React.ReactNode;
 }
 
 /**
@@ -45,6 +47,7 @@ export function RuntimeSection({
   validationDisabled,
   onChange,
   save,
+  children,
 }: RuntimeSectionProps): React.ReactElement {
   const toolSearchBudgetInvalid =
     toolSearchBudgetTokens < 1 || toolSearchBudgetTokens > TOOL_SEARCH_BUDGET_TOKENS_LIMIT;
@@ -121,6 +124,8 @@ export function RuntimeSection({
           />
         </Field>
       </SettingsCard>
+
+      {children}
 
       <SettingsCard
         title="Tool discovery"

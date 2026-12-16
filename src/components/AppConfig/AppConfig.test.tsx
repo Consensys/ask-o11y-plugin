@@ -376,6 +376,68 @@ describe('Components/AppConfig', () => {
     expect(mockFetch.mock.calls.some(([options]) => options.method === 'POST')).toBe(false);
   });
 
+  test('saves LLM request fields in jsonData and the salt in secureJsonData', async () => {
+    render(<AppConfig {...props} />);
+
+    openSettingsTab('Runtime');
+    fireEvent.click(screen.getByTestId(testIds.appConfig.llmRequestFields.addButton));
+    fireEvent.change(screen.getByTestId(testIds.appConfig.llmRequestFields.nameInput(0)), {
+      target: { value: 'user' },
+    });
+    fireEvent.change(screen.getByTestId(testIds.appConfig.llmRequestFields.templateInput(0)), {
+      target: { value: '{{ .UserLogin | sha256sum }}' },
+    });
+    fireEvent.change(screen.getByTestId(testIds.appConfig.llmRequestFields.saltInput), {
+      target: { value: 'pepper' },
+    });
+    expect(screen.getByText('Runtime *')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    const posts = mockFetch.mock.calls
+      .map(([options]: [FetchOptions]) => options)
+      .filter((options) => options.url?.endsWith('/settings') && options.method === 'POST');
+    expect(posts).toHaveLength(1);
+    const data = posts[0].data as { jsonData: AppPluginSettings; secureJsonData?: Record<string, string> };
+    expect(data.jsonData.llmRequestFields).toEqual([{ name: 'user', template: '{{ .UserLogin | sha256sum }}' }]);
+    expect(data.secureJsonData).toEqual({ llmRequestFieldsSalt: 'pepper' });
+    expect(JSON.stringify(data.jsonData)).not.toContain('pepper');
+    await waitFor(() => expect(screen.queryByText('Runtime *')).not.toBeInTheDocument());
+  });
+
+  test('blocks the Runtime save when an LLM request field name is reserved', () => {
+    render(<AppConfig {...props} />);
+
+    openSettingsTab('Runtime');
+    fireEvent.click(screen.getByTestId(testIds.appConfig.llmRequestFields.addButton));
+    fireEvent.change(screen.getByTestId(testIds.appConfig.llmRequestFields.nameInput(0)), {
+      target: { value: 'model' },
+    });
+    fireEvent.change(screen.getByTestId(testIds.appConfig.llmRequestFields.templateInput(0)), {
+      target: { value: 'x' },
+    });
+
+    expect(screen.getByText('model is reserved')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled();
+  });
+
+  test('removes LLM request fields from jsonData when the last row is removed', () => {
+    props.plugin.meta.jsonData = {
+      llmRequestFields: [{ name: 'user', template: '{{ .UserLogin }}' }],
+    } as AppPluginSettings;
+    render(<AppConfig {...props} />);
+
+    openSettingsTab('Runtime');
+    fireEvent.click(screen.getByTestId(testIds.appConfig.llmRequestFields.removeButton(0)));
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    const post = mockFetch.mock.calls
+      .map(([options]: [FetchOptions]) => options)
+      .find((options) => options.url?.endsWith('/settings') && options.method === 'POST');
+    const data = post?.data as { jsonData: AppPluginSettings; secureJsonData?: Record<string, string> };
+    expect(data.jsonData.llmRequestFields).toBeUndefined();
+    expect(data.secureJsonData).toBeUndefined();
+  });
+
   test('new MCP servers default to the streamable-http type and persist a saved timeout', () => {
     props.plugin.meta.jsonData = {
       mcpServers: [

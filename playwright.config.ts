@@ -39,6 +39,16 @@ export default defineConfig<PluginOptions>({
       testDir: pluginE2eAuth,
       testMatch: [/.*\.js/],
     },
+    // 1b. Absorb the slow first page load after a fresh Grafana start.
+    {
+      name: 'warmup',
+      testMatch: [/warmup\.setup\.ts/],
+      use: {
+        ...devices['Desktop Chrome'],
+        storageState: 'playwright/.auth/admin.json',
+      },
+      dependencies: ['auth'],
+    },
     // 2. Run session-related tests serially (single worker) to avoid storage conflicts
     {
       name: 'chromium-session-tests',
@@ -47,7 +57,7 @@ export default defineConfig<PluginOptions>({
         ...devices['Desktop Chrome'],
         storageState: 'playwright/.auth/admin.json',
       },
-      dependencies: ['auth'],
+      dependencies: ['warmup'],
     },
     // 3. Run LLM-dependent tests serially to avoid rate limiting
     {
@@ -61,6 +71,7 @@ export default defineConfig<PluginOptions>({
         ...devices['Desktop Chrome'],
         storageState: 'playwright/.auth/admin.json',
       },
+      dependencies: ['warmup'],
     },
     // 4. Run other tests after LLM tests
     {

@@ -1,4 +1,4 @@
-import type { MCPServerConfig } from '../../../types/plugin';
+import type { LLMRequestField, MCPServerConfig } from '../../../types/plugin';
 
 /**
  * The editable settings form state. Moved here unchanged from `AppConfig`, so
@@ -33,6 +33,11 @@ export type SettingsFormState = {
   toolSearchMode: string;
   toolSearchBudgetTokens: number;
   toolSearchAlwaysInclude: string;
+  llmRequestFields: LLMRequestField[];
+  /** A newly typed salt; empty keeps the stored one. */
+  llmRequestFieldsSalt: string;
+  /** True after the admin clicked Reset on a stored salt. */
+  llmRequestFieldsSaltReset: boolean;
 };
 
 /**

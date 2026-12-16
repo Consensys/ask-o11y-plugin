@@ -36,7 +36,7 @@ token per user, injects it on each outbound request, and refreshes it.
 | GET | `/api/oauth/{serverId}/status` | `handleStatus` | `pkg/plugin/oauth/handlers.go:40` |
 | POST | `/api/oauth/{serverId}/disconnect` | `handleDisconnect` | `pkg/plugin/oauth/handlers.go:42` |
 
-Routes mount from `pkg/plugin/plugin.go:608`. Paths are published in
+Routes mount from `pkg/plugin/plugin.go:619`. Paths are published in
 `pkg/plugin/openapi/openapi.json:1989`.
 
 ### SSE events
@@ -72,7 +72,7 @@ Routes mount from `pkg/plugin/plugin.go:608`. Paths are published in
 9. A token is stored per `(serverID, userID)` under `mcp_oauth:{serverID}:{userID}`, with `:` escaped to `_`. `VERIFIED` — `pkg/plugin/oauth/keys.go:21`
 10. Tokens are stored as plain JSON. They are not encrypted at rest. `GAP` — `pkg/plugin/oauth/store_redis.go:41`
 11. The Redis TTL is token expiry plus 30 days. A non-expiring token gets no TTL. `VERIFIED` — `pkg/plugin/oauth/store_redis.go:52`
-12. Without Redis the store is process-local, and tokens are lost on restart. `VERIFIED` — `pkg/plugin/plugin.go:389`
+12. Without Redis the store is process-local, and tokens are lost on restart. `VERIFIED` — `pkg/plugin/plugin.go:399`
 13. A token expires 5 seconds early, and refreshes inside a 60-second window. `VERIFIED` — test `TestTokenExpiryHelpers`
 14. Refresh is serialized per `(serverID, userID)` and the token is re-read under that lock. `VERIFIED` — `pkg/plugin/oauth/manager.go:122`
 15. A refresh response without a refresh token keeps the stored one. `VERIFIED` — test `TestRefreshPreservesRefreshToken`
@@ -90,7 +90,7 @@ Routes mount from `pkg/plugin/plugin.go:608`. Paths are published in
 27. The derived callback URL is `{base}/api/plugins/consensys-asko11y-app/resources/api/oauth/{serverID}/callback`. `VERIFIED` — `pkg/plugin/oauth/handlers.go:217`
 28. A request without a user passes through with no Authorization header, and a static Authorization header is ignored for OAuth servers. `VERIFIED` — test `TestUserTokenRoundTripperPassesThroughWithoutUser`, test `TestConfigHeaderRoundTripperSkipsAuthorizationForOAuth`
 29. A missing token produces a message that tells the user to click Connect. `VERIFIED` — test `TestUserTokenRoundTripperNotConnected`
-30. `/api/mcp/servers` adds an `oauth` map where `connected` means unexpired or refreshable. `VERIFIED` — `pkg/plugin/plugin.go:871`
+30. `/api/mcp/servers` adds an `oauth` map where `connected` means unexpired or refreshable. `VERIFIED` — `pkg/plugin/plugin.go:882`
 31. Deleting a dynamic server purges every user's token for it. `VERIFIED` — `pkg/plugin/mcp_provisioner.go:365`
 32. One MCP session per server is shared across users; only the header is swapped. `GAP` — `pkg/mcp/types.go:113`
 33. No device-code flow and no client-credentials flow exist. `GAP` — only two grant types are sent (`pkg/plugin/oauth/exchange.go:42`)

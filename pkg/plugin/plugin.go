@@ -141,6 +141,10 @@ type PluginSettings struct {
 	// value is auto mode: discovery turns on when the tool definitions exceed
 	// the token budget.
 	ToolSearch agent.ToolSearchConfig `json:"toolSearch,omitempty"`
+
+	// LLMRequestFields are admin-defined, templated body fields added to every
+	// LLM request (for example the OpenAI user field for a gateway audit log).
+	LLMRequestFields []LLMRequestField `json:"llmRequestFields,omitempty"`
 }
 
 const mcpServerHeaderPrefix = "mcpServerHeader."
@@ -218,6 +222,7 @@ type Plugin struct {
 	useBuiltInMCP       bool
 	promptRegistry      *PromptRegistry
 	skillRegistry       *skills.Registry
+	llmFields           *llmRequestFields
 	settings            PluginSettings
 	settingsMu          sync.RWMutex
 	ctx                 context.Context
@@ -284,6 +289,11 @@ func NewPlugin(ctx context.Context, settings backend.AppInstanceSettings) (insta
 
 	applySecureHeaders(pluginSettings.MCPServers, settings.DecryptedSecureJSONData)
 	applyAgentRuntimeSettings(&pluginSettings)
+
+	llmFields := newLLMRequestFields(pluginSettings.LLMRequestFields, settings.DecryptedSecureJSONData[llmRequestFieldsSaltKey])
+	if err := llmFields.Err(); err != nil {
+		logger.Error("Invalid llmRequestFields configuration; agent runs will fail until fixed", "error", err)
+	}
 
 	if pluginSettings.MaxTotalTokens <= 0 {
 		pluginSettings.MaxTotalTokens = agent.DefaultMaxTotalTokens
@@ -446,7 +456,7 @@ func NewPlugin(ctx context.Context, settings backend.AppInstanceSettings) (insta
 	// request (see p.scout.SetOrgID below), and RunRetention needs that same
 	// org binding to prune episodes independent of the discovery loop.
 	scanInterval, scanEnabled := parseScanInterval(pluginSettings.GraphitiScanInterval)
-	scout := NewScout(pluginCtx, agentLoop, mcpProxy, logger, scanInterval, pluginSettings)
+	scout := NewScout(pluginCtx, agentLoop, mcpProxy, logger, scanInterval, pluginSettings, llmFields)
 	if scanEnabled {
 		go scout.Start()
 		logger.Info("Scout started", "interval", pluginSettings.GraphitiScanInterval)
@@ -473,6 +483,7 @@ func NewPlugin(ctx context.Context, settings backend.AppInstanceSettings) (insta
 		useBuiltInMCP:       pluginSettings.UseBuiltInMCP,
 		promptRegistry:      promptRegistry,
 		skillRegistry:       skillRegistry,
+		llmFields:           llmFields,
 		settings:            pluginSettings,
 		ctx:                 pluginCtx,
 		cancel:              cancel,
@@ -979,6 +990,12 @@ func (p *Plugin) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 	}
 	req.ReasoningEffort = reasoningEffort
 
+	if err := p.llmFields.Err(); err != nil {
+		p.logger.Error("Agent run rejected", "error", err)
+		http.Error(w, "LLM request fields are misconfigured", http.StatusInternalServerError)
+		return
+	}
+
 	cfg := backend.GrafanaConfigFromContext(r.Context())
 	if cfg == nil {
 		p.logger.Error("Grafana configuration not available in request context")
@@ -1158,6 +1175,17 @@ func (p *Plugin) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	identity := llmIdentityFromRequest(r)
+	identity.OrgName = req.OrgName
+	identity.RunID = runID
+	identity.SessionID = sessionID
+	extraFields, err := p.llmFields.Render(identity)
+	if err != nil {
+		p.logger.Error("Failed to render llmRequestFields", "error", err)
+		http.Error(w, "LLM request fields are misconfigured", http.StatusInternalServerError)
+		return
+	}
+
 	effectiveRunModel := runModel
 	if effectiveRunModel == "" {
 		if m := skills.ModelPreference(activation); m != "" {
@@ -1218,6 +1246,7 @@ func (p *Plugin) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 		MaxIterations:      maxIterations,
 		Model:              effectiveRunModel,
 		ReasoningEffort:    req.ReasoningEffort,
+		LLMRequestFields:   extraFields,
 		AllowModelFallback: (modelSource == "auto" || modelSource == "skill") && effectiveRunModel == "large",
 		ConversationType:   req.Type,
 		RunID:              runID,
@@ -2180,6 +2209,16 @@ func (p *Plugin) handleGraphitiDiscover(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	identity := llmIdentityFromRequest(r)
+	identity.OrgName = "Org" + strconv.FormatInt(orgID, 10)
+	identity.RunID = runID
+	extraFields, err := p.llmFields.Render(identity)
+	if err != nil {
+		p.logger.Error("Failed to render llmRequestFields for discovery run", "error", err)
+		http.Error(w, "LLM request fields are misconfigured", http.StatusInternalServerError)
+		return
+	}
+
 	p.runStore.CreateRun(runID, userID, orgID)
 
 	loopReq := agent.LoopRequest{
@@ -2190,6 +2229,7 @@ func (p *Plugin) handleGraphitiDiscover(w http.ResponseWriter, r *http.Request) 
 		ContextLimits:      contextLimitsFromSettings(p.settings),
 		MaxIterations:      GraphitiDiscoveryMaxIter,
 		Model:              agentModelLarge,
+		LLMRequestFields:   extraFields,
 		GrafanaURL:         grafanaURL,
 		AuthToken:          saToken,
 		UserRole:           userRole,

@@ -46,6 +46,32 @@ type ChatCompletionRequest struct {
 	// budget (OpenAI low/medium/high, LiteLLM for Gemini and others). Providers
 	// without a reasoning budget ignore it.
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// ExtraFields are admin-configured body fields (llmRequestFields); the
+	// plugin rejects names that collide with the fields above.
+	ExtraFields map[string]any `json:"-"`
+}
+
+func (r ChatCompletionRequest) MarshalJSON() ([]byte, error) {
+	type plain ChatCompletionRequest
+	b, err := json.Marshal(plain(r))
+	if err != nil || len(r.ExtraFields) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	for k, v := range r.ExtraFields {
+		if _, exists := m[k]; exists {
+			continue
+		}
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		m[k] = raw
+	}
+	return json.Marshal(m)
 }
 
 // StreamOptions.IncludeUsage requests a final usage-bearing chunk on an

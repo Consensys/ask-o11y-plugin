@@ -20,6 +20,7 @@ import { getPluginStorageKey } from '../../utils/storageKeys';
 import { resolveSettingsTab, SETTINGS_TABS, type SettingsTab } from '../Settings/settingsTabs';
 import { DisplaySection } from './sections/DisplaySection';
 import { RuntimeSection } from './sections/RuntimeSection';
+import { LLMRequestFieldsCard, validateLLMRequestFields } from './sections/LLMRequestFieldsCard';
 import { MCPServersSection } from './sections/MCPServersSection';
 import { ServiceGraphSection } from './sections/ServiceGraphSection';
 import { SystemPromptSection } from './sections/SystemPromptSection';
@@ -37,6 +38,7 @@ import {
   DEFAULT_MAX_TOTAL_TOKENS,
   DEFAULT_TOOL_SEARCH_BUDGET_TOKENS,
   DEFAULT_TOOL_SEARCH_MODE,
+  LLM_REQUEST_FIELDS_SALT_KEY,
   MAX_TOTAL_TOKENS,
   MIN_TOTAL_TOKENS,
   TOOL_SEARCH_BUDGET_TOKENS_LIMIT,
@@ -354,6 +356,9 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     toolSearchMode: jsonData?.toolSearch?.mode || DEFAULT_TOOL_SEARCH_MODE,
     toolSearchBudgetTokens: jsonData?.toolSearch?.budgetTokens || DEFAULT_TOOL_SEARCH_BUDGET_TOKENS,
     toolSearchAlwaysInclude: (jsonData?.toolSearch?.alwaysInclude ?? []).join(', '),
+    llmRequestFields: jsonData?.llmRequestFields ?? [],
+    llmRequestFieldsSalt: '',
+    llmRequestFieldsSaltReset: false,
   });
   const [validationErrors, setValidationErrors] = useState<ValidationErrors>({
     mcpServers: {},
@@ -425,6 +430,11 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     !['off', 'auto', 'on'].includes(state.toolSearchMode) ||
     (state.toolSearchMode === 'auto' &&
       (state.toolSearchBudgetTokens < 1 || state.toolSearchBudgetTokens > TOOL_SEARCH_BUDGET_TOKENS_LIMIT));
+  const llmRequestFieldErrors = useMemo(
+    () => validateLLMRequestFields(state.llmRequestFields),
+    [state.llmRequestFields]
+  );
+  const isLLMRequestFieldsInvalid = llmRequestFieldErrors.some(Boolean);
   const isServiceGraphSettingsDisabled =
     state.serviceGraphMaxNodes < 1 ||
     state.serviceGraphMaxNodes > SERVICE_GRAPH_MAX_NODES_LIMIT ||
@@ -480,7 +490,10 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
         state.toolSearchMode !== (savedJsonData.toolSearch?.mode || DEFAULT_TOOL_SEARCH_MODE) ||
         state.toolSearchBudgetTokens !==
           (savedJsonData.toolSearch?.budgetTokens || DEFAULT_TOOL_SEARCH_BUDGET_TOKENS) ||
-        state.toolSearchAlwaysInclude !== ((savedJsonData.toolSearch?.alwaysInclude ?? []).join(', ') || ''),
+        state.toolSearchAlwaysInclude !== ((savedJsonData.toolSearch?.alwaysInclude ?? []).join(', ') || '') ||
+        stableStringify(state.llmRequestFields) !== stableStringify(savedJsonData.llmRequestFields ?? []) ||
+        state.llmRequestFieldsSalt !== '' ||
+        state.llmRequestFieldsSaltReset,
       mcp: mcpDirty,
       'service-graph':
         state.graphitiScanInterval !== (savedJsonData.graphitiScanInterval || 'off') ||
@@ -603,6 +616,12 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       setResetSecureKeys(new Set());
       setDeletedSecureKeys(new Set());
       setState((prev) => ({ ...prev, mcpServers: jsonData.mcpServers ?? prev.mcpServers }));
+    }
+
+    if (tab === 'agent-runtime' && data.secureJsonData && LLM_REQUEST_FIELDS_SALT_KEY in data.secureJsonData) {
+      const saltConfigured = data.secureJsonData[LLM_REQUEST_FIELDS_SALT_KEY] !== '';
+      setSecureJsonFields((prev) => ({ ...prev, [LLM_REQUEST_FIELDS_SALT_KEY]: saltConfigured }));
+      setState((prev) => ({ ...prev, llmRequestFieldsSalt: '', llmRequestFieldsSaltReset: false }));
     }
 
     try {
@@ -1082,7 +1101,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
   }
 
   function onSubmitAgentRuntimeSettings() {
-    if (isLLMSettingsDisabled || isAgentRuntimeDisabled || isToolSearchInvalid) {
+    if (isLLMSettingsDisabled || isAgentRuntimeDisabled || isToolSearchInvalid || isLLMRequestFieldsInvalid) {
       return;
     }
 
@@ -1096,9 +1115,17 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       return;
     }
 
+    let secureJsonData: Record<string, string> | undefined;
+    if (state.llmRequestFieldsSalt) {
+      secureJsonData = { [LLM_REQUEST_FIELDS_SALT_KEY]: state.llmRequestFieldsSalt };
+    } else if (state.llmRequestFieldsSaltReset) {
+      secureJsonData = { [LLM_REQUEST_FIELDS_SALT_KEY]: '' };
+    }
+
     void saveSection('agent-runtime', {
       enabled,
       pinned,
+      ...(secureJsonData ? { secureJsonData } : {}),
       jsonData: {
         ...savedJsonData,
         maxTotalTokens: state.maxTotalTokens,
@@ -1114,6 +1141,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
             .map((name) => name.trim())
             .filter(Boolean),
         },
+        llmRequestFields: state.llmRequestFields.length > 0 ? state.llmRequestFields : undefined,
       },
     });
   }
@@ -1192,8 +1220,22 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
             toolSearchInvalid={isToolSearchInvalid}
             validationDisabled={isAgentRuntimeDisabled}
             onChange={applyPatch}
-            save={{ ...saveStateFor('agent-runtime', isLLMSettingsDisabled || isAgentRuntimeDisabled), onSave: onSubmitAgentRuntimeSettings }}
-          />
+            save={{
+              ...saveStateFor(
+                'agent-runtime',
+                isLLMSettingsDisabled || isAgentRuntimeDisabled || isLLMRequestFieldsInvalid
+              ),
+              onSave: onSubmitAgentRuntimeSettings,
+            }}
+          >
+            <LLMRequestFieldsCard
+              fields={state.llmRequestFields}
+              errors={llmRequestFieldErrors}
+              salt={state.llmRequestFieldsSalt}
+              saltConfigured={Boolean(secureJsonFields[LLM_REQUEST_FIELDS_SALT_KEY]) && !state.llmRequestFieldsSaltReset}
+              onChange={applyPatch}
+            />
+          </RuntimeSection>
         )}
 
         {activeTab === 'mcp' && (

@@ -242,6 +242,24 @@ func (p *Plugin) startWorkflowSessionWithID(params workflowRunParams, runID stri
 		maxIterations = skills.IterationBudget(activation)
 	}
 
+	login := "workflow-" + workflowLabel(params.orgID, name)
+	extraFields, err := p.llmFields.Render(llmIdentity{
+		UserLogin: login,
+		UserRole:  userRole,
+		UserID:    params.syntheticID,
+		OrgID:     orgIDStr,
+		OrgName:   orgName,
+		RunID:     runID,
+		SessionID: sessionID,
+		Workflow:  name,
+	})
+	if err != nil {
+		p.runStore.FinishRun(runID, RunStatusFailed, "LLM request fields are misconfigured")
+		workflowSessions.WithLabelValues(workflowLabel(orgID, name), "failed").Inc()
+		p.workflowStatus.RecordSession(orgID, name, "failed")
+		return "", "", fmt.Errorf("workflow %s: %w", name, err)
+	}
+
 	loopReq := agent.LoopRequest{
 		Messages: []agent.Message{{
 			Role:    "user",
@@ -253,6 +271,7 @@ func (p *Plugin) startWorkflowSessionWithID(params workflowRunParams, runID stri
 		ContextLimits:      contextLimitsFromSettings(p.settings),
 		MaxIterations:      maxIterations,
 		Model:              runModel,
+		LLMRequestFields:   extraFields,
 		AllowModelFallback: modelSource == "skill" && runModel == agentModelLarge,
 		ConversationType:   workflowConversationType,
 		RunID:              runID,
@@ -302,7 +321,6 @@ func (p *Plugin) startWorkflowSessionWithID(params workflowRunParams, runID stri
 	go func() {
 		defer p.endWorkflowRun()
 		started := time.Now()
-		login := "workflow-" + workflowLabel(params.orgID, name)
 		p.consumeAgentEvents(runID, sessionID, params.syntheticID, login, orgID, orgName, runModel, eventCh)
 
 		// Read the deadline verdict before cancelling: runCancel would turn a

@@ -41,6 +41,10 @@ load_env() {
   if [[ -z "${DEV_CA_BUNDLE:-}" && -f "$HOME/.ssl/combined-ca.pem" ]]; then
     export DEV_CA_BUNDLE="$HOME/.ssl/combined-ca.pem"
   fi
+  # The compose default /etc/ssl/cert.pem exists on macOS only; Linux keeps the bundle here.
+  if [[ -z "${DEV_CA_BUNDLE:-}" && -f /etc/ssl/certs/ca-certificates.crt ]]; then
+    export DEV_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+  fi
   if [[ -z "${NODE_EXTRA_CA_CERTS:-}" && -f "$HOME/.ssl/cloudflare-gateway-ca.pem" ]]; then
     export NODE_EXTRA_CA_CERTS="$HOME/.ssl/cloudflare-gateway-ca.pem"
   fi

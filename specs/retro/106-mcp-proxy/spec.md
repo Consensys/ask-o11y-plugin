@@ -21,8 +21,8 @@ calls to the owning client, and caches one slow read-only tool.
 
 | Capability | Admin | Editor | Viewer | Evidence |
 |---|---|---|---|---|
-| List aggregated tools | yes | yes | yes, filtered later | `pkg/plugin/plugin.go:752` |
-| Call a tool | yes | yes | read-only only | `pkg/plugin/plugin.go:804` |
+| List aggregated tools | yes | yes | yes, filtered later | `pkg/plugin/plugin.go:763` |
+| Call a tool | yes | yes | read-only only | `pkg/plugin/plugin.go:815` |
 
 The proxy holds no role logic. Callers filter before and after it.
 
@@ -32,17 +32,17 @@ The proxy holds no role logic. Callers filter before and after it.
 
 | Method | Path | Handler | Evidence |
 |---|---|---|---|
-| GET | `/api/mcp/tools` | `handleMCPTools` | `pkg/plugin/plugin.go:730` |
-| POST | `/api/mcp/call-tool` | `handleMCPCallTool` | `pkg/plugin/plugin.go:762` |
-| GET | `/api/mcp/servers` | `handleMCPServers` | `pkg/plugin/plugin.go:887` |
+| GET | `/api/mcp/tools` | `handleMCPTools` | `pkg/plugin/plugin.go:741` |
+| POST | `/api/mcp/call-tool` | `handleMCPCallTool` | `pkg/plugin/plugin.go:773` |
+| GET | `/api/mcp/servers` | `handleMCPServers` | `pkg/plugin/plugin.go:898` |
 
-The raw JSON-RPC `/mcp` route is removed because it bypassed RBAC. `pkg/plugin/plugin.go:582`
+The raw JSON-RPC `/mcp` route is removed because it bypassed RBAC. `pkg/plugin/plugin.go:593`
 
 ### SSE events
 
 | Event | Payload fields | Evidence |
 |---|---|---|
-| `mcp_unavailable` | `message` | `pkg/agent/loop.go:683` |
+| `mcp_unavailable` | `message` | `pkg/agent/loop.go:686` |
 
 ### Configuration keys
 
@@ -92,8 +92,8 @@ The raw JSON-RPC `/mcp` route is removed because it bypassed RBAC. `pkg/plugin/p
 31. `connection closed` or `client is closing` triggers one reconnect and one retry. `VERIFIED` — `pkg/mcp/client.go:876`
 32. `ClassifyError` checks cancellation first, then transport signals, then protocol. `VERIFIED` — test `TestClassifyError`
 33. `TransportError` unwraps to its cause. `VERIFIED` — test `TestTransportError_UnwrapAndMessage`
-34. The agent maps `TransportError` to `transport` and every other error to `protocol`. `VERIFIED` — `pkg/agent/loop.go:989`
-35. Two distinct tools with transport errors emit one `mcp_unavailable` event per run. `VERIFIED` — `pkg/agent/loop.go:680`
+34. The agent maps `TransportError` to `transport` and every other error to `protocol`. `VERIFIED` — `pkg/agent/loop.go:992`
+35. Two distinct tools with transport errors emit one `mcp_unavailable` event per run. `VERIFIED` — `pkg/agent/loop.go:683`
 36. A server configuration change clears the result cache. `VERIFIED` — `pkg/mcp/proxy.go:121`
 37. Type `standard` is documented but cannot connect. `GAP` — `pkg/mcp/client.go:253` errors while `listStandardTools` exists at `pkg/mcp/client.go:1165`
 
@@ -132,7 +132,7 @@ The raw JSON-RPC `/mcp` route is removed because it bypassed RBAC. `pkg/plugin/p
 | One server is down | Its tools are absent, others list | `pkg/mcp/proxy.go:166` |
 | Every server is down | `all servers failed: <reasons>` | `pkg/mcp/proxy.go:175` |
 | Unknown tool prefix | IsError text `Server not found: <prefix>` | `pkg/mcp/proxy.go:248` |
-| Transport error after retries | `Tool call error: mcp transport error: ...` | `pkg/agent/loop.go:992` |
+| Transport error after retries | `Tool call error: mcp transport error: ...` | `pkg/agent/loop.go:995` |
 
 ## Data and Persistence
 
@@ -144,8 +144,8 @@ The raw JSON-RPC `/mcp` route is removed because it bypassed RBAC. `pkg/plugin/p
 
 | Signal | Name | Where | Evidence |
 |---|---|---|---|
-| Span | `mcp_tool_call` | Tempo, via agent | `pkg/agent/loop.go:960` |
-| Span attribute | `mcp.tool_name`, `mcp.error_kind` | Tempo | `pkg/agent/loop.go:963` |
+| Span | `mcp_tool_call` | Tempo, via agent | `pkg/agent/loop.go:963` |
+| Span attribute | `mcp.tool_name`, `mcp.error_kind` | Tempo | `pkg/agent/loop.go:966` |
 
 ## Evidence Index
 

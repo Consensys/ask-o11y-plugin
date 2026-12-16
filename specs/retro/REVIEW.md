@@ -12,15 +12,15 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 ## 103-context-window
 
-- **GAP** 32. The user receives no event when trimming or eviction happens. `GAP` — `pkg/agent/loop.go:307`
+- **GAP** 32. The user receives no event when trimming or eviction happens. `GAP` — `pkg/agent/loop.go:309`
 
-- **GAP** 33. The conversation-summary branch is never used in production because the plugin never sets `LoopRequest.Summary`. `GAP` — `pkg/plugin/plugin.go:1217`
+- **GAP** 33. The conversation-summary branch is never used in production because the plugin never sets `LoopRequest.Summary`. `GAP` — `pkg/plugin/plugin.go:1245`
 
-- **GAP** 34. Eviction summary tokens are recorded only as `base` model usage, with no dedicated counter. `GAP` — `pkg/agent/loop.go:828`
+- **GAP** 34. Eviction summary tokens are recorded only as `base` model usage, with no dedicated counter. `GAP` — `pkg/agent/loop.go:831`
 
 ## 104-tool-dispatch
 
-- **GAP** 41. `ExcludeToolNames` is not enforced at execution; a direct call to an excluded name can still run. `GAP` — `pkg/agent/loop.go:978`
+- **GAP** 41. `ExcludeToolNames` is not enforced at execution; a direct call to an excluded name can still run. `GAP` — `pkg/agent/loop.go:981`
 
 - **GAP** 42. A `limit` outside 1–25 is silently replaced, not rejected. `GAP` — `pkg/agent/toolindex.go:149`
 
@@ -30,9 +30,9 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 - **GAP** 37. The `trusted` server flag is recorded on the risk result but never read by the gate. `GAP` — `pkg/mcp/risk.go:26`
 
-- **GAP** 38. No HTTP route lists or revokes saved grants; the only write path is approve-always. `GAP` — `pkg/plugin/plugin.go:1489`
+- **GAP** 38. No HTTP route lists or revokes saved grants; the only write path is approve-always. `GAP` — `pkg/plugin/plugin.go:1518`
 
-- **GAP** 39. The in-memory broker is unsafe with more than one Grafana replica; the code only logs a warning. `GAP` — `pkg/plugin/plugin.go:422`
+- **GAP** 39. The in-memory broker is unsafe with more than one Grafana replica; the code only logs a warning. `GAP` — `pkg/plugin/plugin.go:432`
 
 ## 106-mcp-proxy
 
@@ -50,13 +50,13 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 - **ASSUMED** 15. Filtering keeps the input order. `ASSUMED` — `pkg/mcp/selection.go:51` appends in order; no test asserts order
 
-- **GAP** 25. The exposed tool list is not sorted. `GAP` — `pkg/mcp/proxy.go:137` iterates a map; no sort exists before the response at `pkg/plugin/plugin.go:758`
+- **GAP** 25. The exposed tool list is not sorted. `GAP` — `pkg/mcp/proxy.go:137` iterates a map; no sort exists before the response at `pkg/plugin/plugin.go:769`
 
 - **GAP** 26. There is no per-skill tool filtering. `GAP` — `allowed-tools` is parsed (`pkg/skills/skill.go:87`) but nothing reads it
 
-- **GAP** 27. There is no per-agent or per-conversation-type tool allow-list. `GAP` — the only per-run exclusion is `ExcludeToolNames` (`pkg/agent/loop.go:163`)
+- **GAP** 27. There is no per-agent or per-conversation-type tool allow-list. `GAP` — the only per-run exclusion is `ExcludeToolNames` (`pkg/agent/loop.go:165`)
 
-- **GAP** 31. The `search_tools` path does not re-apply the selection filter. `GAP` — `pkg/agent/loop.go:951` returns before the checks at `pkg/agent/loop.go:974`
+- **GAP** 31. The `search_tools` path does not re-apply the selection filter. `GAP` — `pkg/agent/loop.go:954` returns before the checks at `pkg/agent/loop.go:977`
 
 ## 109-mcp-oauth
 
@@ -72,11 +72,11 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 - **GAP** 6. `standard` is declared but cannot connect. `GAP` — `pkg/mcp/client.go:253` returns an error; `listStandardTools` is unreachable
 
-- **ASSUMED** 12. Settings are read only in `NewPlugin`; a change needs a new plugin instance. `ASSUMED` — `pkg/plugin/plugin.go:265` is the only writer of `p.settings`
+- **ASSUMED** 12. Settings are read only in `NewPlugin`; a change needs a new plugin instance. `ASSUMED` — `pkg/plugin/plugin.go:270` is the only writer of `p.settings`
 
 - **ASSUMED** 24. The service-account token is Org 1 only, so `useBuiltInMCP` must not appear in `full.yaml_`. `ASSUMED` — documentation only: `CLAUDE.md:69`
 
-- **GAP** 25. No code checks the org before registering the built-in MCP. `GAP` — `pkg/plugin/plugin.go:618` takes no org argument
+- **GAP** 25. No code checks the org before registering the built-in MCP. `GAP` — `pkg/plugin/plugin.go:629` takes no org argument
 
 - **GAP** 33. No sampling decision is made or forwarded by the plugin. `GAP` — `pkg/mcp/trace_propagation.go:77` injects context only
 
@@ -84,11 +84,11 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 ## 111-sessions-runs
 
-- **GAP** 27. Nothing prevents two concurrent runs on one session; `ActiveRunID` keeps only the last ID. `GAP` — `pkg/plugin/plugin.go:1110`
+- **GAP** 27. Nothing prevents two concurrent runs on one session; `ActiveRunID` keeps only the last ID. `GAP` — `pkg/plugin/plugin.go:1127`
 
 ## 113-prompt-assembly
 
-- **GAP** 34. No plugin-side check limits who may change the prompt settings; the restriction depends on Grafana app config RBAC. `GAP` — `pkg/plugin/plugin.go:265`
+- **GAP** 34. No plugin-side check limits who may change the prompt settings; the restriction depends on Grafana app config RBAC. `GAP` — `pkg/plugin/plugin.go:270`
 
 ## 114-settings-multi-org
 
@@ -102,7 +102,7 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 ## 117-topology
 
-- **GAP** 22. The route has no cache; every request fans out to Graphiti. `GAP` — `pkg/plugin/plugin.go:1878` (no cache lookup)
+- **GAP** 22. The route has no cache; every request fans out to Graphiti. `GAP` — `pkg/plugin/plugin.go:1907` (no cache lookup)
 
 ## 118-graphiti
 
@@ -218,9 +218,9 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 ## 123-app-shell
 
-- **ASSUMED** 14. A tab change rewrites the hash with `replaceState` and stores the tab. `ASSUMED` — `src/components/AppConfig/AppConfig.tsx:358`
+- **ASSUMED** 14. A tab change rewrites the hash with `replaceState` and stores the tab. `ASSUMED` — `src/components/AppConfig/AppConfig.tsx:363`
 
-- **ASSUMED** 38. Removing a server stages its stored header secrets for deletion. `ASSUMED` — `src/components/AppConfig/AppConfig.tsx:769`
+- **ASSUMED** 38. Removing a server stages its stored header secrets for deletion. `ASSUMED` — `src/components/AppConfig/AppConfig.tsx:788`
 
 - **GAP** 44. `filterToolsByRole` is never called from the UI. `GAP` — no reference outside `src/utils/`
 
@@ -228,21 +228,21 @@ Totals: 60 ASSUMED, 42 GAP, 820 VERIFIED (no review needed).
 
 ## 124-telemetry
 
-- **GAP** 3. The `agent_run` span carries no `run_id` and no model attribute. `GAP` — `pkg/plugin/plugin.go:1209` sets only three attributes
+- **GAP** 3. The `agent_run` span carries no `run_id` and no model attribute. `GAP` — `pkg/plugin/plugin.go:1237` sets only three attributes
 
-- **GAP** 9. The `mcp_tool_call` span is not the parent of the MCP request. `executeTool` discards the span context, so the HTTP span parents onto `agent_run`. `GAP` — `pkg/agent/loop.go:960` drops the context that `pkg/agent/loop.go:987` passes on
+- **GAP** 9. The `mcp_tool_call` span is not the parent of the MCP request. `executeTool` discards the span context, so the HTTP span parents onto `agent_run`. `GAP` — `pkg/agent/loop.go:963` drops the context that `pkg/agent/loop.go:990` passes on
 
 - **ASSUMED** 16. The SDK exports those spans to the OTel endpoint that the Grafana host passes to the plugin. `ASSUMED` — `go.mod:6`; the only address in the repo is `docker-compose.dev.yaml:51`
 
 - **GAP** 17. Production gives the plugin no tracing configuration of its own. Export depends on host settings outside this repo. `GAP` — `deploy/helm/grafana-values-ask-o11y-ha.yaml:12` sets no tracing key
 
-- **ASSUMED** 23. The `user` and `login` labels both identify the same person, so each user creates two label dimensions. `ASSUMED` — `pkg/plugin/plugin.go:1249`; no test states the intent
+- **ASSUMED** 23. The `user` and `login` labels both identify the same person, so each user creates two label dimensions. `ASSUMED` — `pkg/plugin/plugin.go:1278`; no test states the intent
 
 - **ASSUMED** 24. `org_name` accepts any caller string up to 64 runes, so distinct values create unbounded series. `ASSUMED` — `pkg/plugin/metrics.go:13`; the frontend sends `bootData.user.orgName` (`src/components/Chat/hooks/useChat.ts:594`)
 
 - **GAP** 25. The counter writes to the process default registry. No route in this repo exposes that registry. `GAP` — `pkg/plugin/metrics.go:17`, `pkg/plugin/metrics_test.go:11`
 
-- **GAP** 28. Prompt-cache tokens are not parsed and not recorded. No `cache_read_tokens` field exists. `GAP` — `pkg/agent/types.go:65`
+- **GAP** 28. Prompt-cache tokens are not parsed and not recorded. No `cache_read_tokens` field exists. `GAP` — `pkg/agent/types.go:91`
 
 - **GAP** 31. The root compose stack and the Helm values provision no dashboard provider for this JSON. `GAP` — `docker-compose.yaml:3` extends `.config/docker-compose-base.yaml:23` (no dashboards path); `deploy/helm/grafana-values-ask-o11y-ha.yaml:8` configures plugins only
 

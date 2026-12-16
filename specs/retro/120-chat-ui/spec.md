@@ -131,7 +131,7 @@ Coverage tags:
 - `src/components/Chat/hooks/useChat.ts:39` — slash-skill parsing contract
 - `src/services/agentClient.ts:214` — SSE reader
 - `src/services/agentClient.ts:298` — event dispatch map
-- `src/components/testIds.ts:74` — chat test id constants
+- `src/components/testIds.ts:82` — chat test id constants
 - `tests/chat.spec.ts` — `should send messages and transition to chat state` — send flow end to end
 ## Known Gaps
 - No test covers message queueing or queue drain. Forward spec: queue and concurrency.

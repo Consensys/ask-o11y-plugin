@@ -63,6 +63,7 @@ const INVENTORY: Record<SettingsTab, string[]> = {
     'Off',
     'Off',
     'On',
+    'Salt',
   ],
   mcp: [
     'Authorization URL',
