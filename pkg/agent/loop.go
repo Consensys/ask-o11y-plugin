@@ -911,7 +911,7 @@ func (a *AgentLoop) executeToolCall(ctx context.Context, eventCh chan<- SSEEvent
 		return a.executeLoadSkill(ctx, tc, req)
 	}
 	if tc.Function.Name == readArtifactToolName {
-		return a.executeReadArtifact(tc, req)
+		return a.executeReadArtifact(ctx, tc, req)
 	}
 	if it, ok := req.internalTool(tc.Function.Name); ok {
 		return a.executeInternalTool(ctx, tc, it)

@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"fmt"
+
 	"consensys-asko11y-app/pkg/mcp"
 )
 
@@ -20,14 +22,14 @@ func ConvertMCPToolsToOpenAI(tools []mcp.Tool) []OpenAITool {
 }
 
 // readArtifactToolSpec builds the OpenAI tool definition for read_artifact.
-// The description states the supported jq subset and the token budget so the
-// model narrows a read instead of pulling a whole artifact back.
+// The description pushes filtering and aggregation into the jq program and
+// states the token budget, so only the result enters the context.
 func readArtifactToolSpec() OpenAITool {
 	return OpenAITool{
 		Type: "function",
 		Function: OpenAIFunction{
 			Name:        readArtifactToolName,
-			Description: "Reads part of a stored tool result. Use the id from a [artifact: aN] line. The jq argument supports only: . (identity), .field, .field.sub (chained members), .[N] (index, negative from the end), .[N:M] (slice, open ends allowed), .[] (iterate array elements or object values), and | (pipe). No functions, arithmetic, select or regex. .[] yields one item per element, so use it to page a large array; . on an array yields the array as a single item. Plain-text artifacts are string-sliced with .[N:M].",
+			Description: fmt.Sprintf("Reads part of a stored tool result. Use the id from a [artifact: aN] line. The jq argument is a full jq program run on the stored value; filter and aggregate in it so only the result enters the context. Examples: .[] | select(.level == \"error\"); group_by(.pod) | map({pod: .[0].pod, n: length}); sort_by(-.value) | .[:10]; map(.value) | add / length. Each output value is one line: .[] pages an array, while . on an array returns it as one item. A plain-text artifact is one JSON string: use split(\"\\n\"), test(\"regex\") or .[N:M]. The program sees only the artifact (no env, input or modules) and stops after %s.", readArtifactJQTimeout),
 			Parameters: map[string]interface{}{
 				"type": "object",
 				"properties": map[string]interface{}{
@@ -37,11 +39,11 @@ func readArtifactToolSpec() OpenAITool {
 					},
 					"jq": map[string]interface{}{
 						"type":        "string",
-						"description": "Expression from the supported subset; omit or use . for the whole value",
+						"description": "jq program; omit or use . for the whole value",
 					},
 					"limit": map[string]interface{}{
 						"type":        "integer",
-						"description": "Token budget for the response (default 4000, maximum 8000)",
+						"description": fmt.Sprintf("Token budget for the response (default %d, maximum %d)", DefaultReadArtifactMaxTokens, readArtifactMaxTokensCeiling),
 					},
 				},
 				"required": []string{"id"},
