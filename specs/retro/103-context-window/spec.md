@@ -4,7 +4,7 @@
 
 **Status**: Retrospective
 
-**Last verified**: `0f51127`
+**Last verified**: `301a09b` (working tree)
 
 **Owner**: Ask O11y maintainers
 
@@ -38,12 +38,14 @@ The limits arrive through the run request only. `VERIFIED` — `pkg/plugin/plugi
 | `recentMessageCount` | plugin jsonData | 10 | `pkg/plugin/plugin.go:292` |
 | artifact threshold | constant | 4000 tokens | `pkg/agent/artifact.go:27` |
 | artifact preview | constant | 2000 tokens | `pkg/agent/artifact.go:32` |
-| `read_artifact` cap | constant | 4000 tokens | `pkg/agent/read_artifact.go:20` |
+| `read_artifact` cap | constant | 4000 tokens (ceiling 8000) | `pkg/agent/read_artifact.go:24` |
+| `read_artifact` jq timeout | variable | 2 s | `pkg/agent/read_artifact.go:36` |
+| `read_artifact` items counted past the cap | constant | 50000 | `pkg/agent/read_artifact.go:30` |
 | artifact store budget | constant | 64 MiB per run, 16 MiB per artifact | `pkg/agent/artifact.go:20` |
 ### MCP tool names
 | Tool | Read-only | Evidence |
 |---|---|---|
-| `read_artifact` (internal, never an MCP tool) | yes | `pkg/agent/read_artifact.go:15` |
+| `read_artifact` (internal, never an MCP tool) | yes | `pkg/agent/read_artifact.go:19` |
 | any MCP tool whose result is at or above the artifact threshold | n/a — the result is stored and previewed | `pkg/agent/artifact.go:167` |
 ## Behaviour Rules
 1. The window is the system prompt and the last `recentMessageCount` messages. `VERIFIED` — `pkg/agent/context_window.go:115`
@@ -61,8 +63,8 @@ The limits arrive through the run request only. `VERIFIED` — `pkg/plugin/plugi
 13. A JSON array previews by elements; a JSON object previews its largest top-level array and names that field. `VERIFIED` — `pkg/agent/artifact.go:196`, `pkg/agent/artifact.go:241`
 14. Error results are never stored; their wording survives verbatim. `VERIFIED` — `pkg/agent/artifact.go:168`
 15. A `read_artifact` result is never stored again, so a paged read delivers the slice the model asked for. `VERIFIED` — `pkg/agent/artifact.go:168`
-16. `read_artifact` returns at most 4000 tokens by default. `VERIFIED` — `pkg/agent/read_artifact.go:20`
-17. `read_artifact` accepts a small documented jq subset (`.`, `.field`, `.[N]`, `.[N:M]`, `.[]`, `|`), parsed locally with no new dependency. `VERIFIED` — `pkg/agent/read_artifact.go:34`
+16. `read_artifact` returns at most 4000 tokens by default. `VERIFIED` — `pkg/agent/read_artifact.go:24`
+17. `read_artifact` runs a full jq program with `gojq` (`select`, `map`, `group_by`, `sort_by`, regex, arithmetic). No environment, module loader or input iterator is configured, so `$ENV` is empty and `env`, `input` and `import` fail. Evaluation stops after 2 s. `VERIFIED` — `pkg/agent/read_artifact.go:117`, `pkg/agent/read_artifact.go:36`
 18. The artifact store is run-scoped, budgets 64 MiB, rejects a single artifact over 16 MiB, and purges oldest-first. `VERIFIED` — `pkg/agent/artifact.go:63`, `pkg/agent/artifact.go:130`
 19. The store is created once per run, beside the tool runtime. `VERIFIED` — `pkg/agent/loop.go:194`
 20. When the estimate still exceeds the budget, the oldest non-system messages are dropped until it fits. `VERIFIED` — `pkg/agent/context_window.go:151`
@@ -71,6 +73,7 @@ The limits arrive through the run request only. `VERIFIED` — `pkg/plugin/plugi
 23. The notice is not duplicated because detection uses the marker prefix. `VERIFIED` — `pkg/agent/context_window.go:207`
 24. The system prompt is never dropped. `VERIFIED` — `pkg/agent/context_window.go:195`
 25. The runtime clamps `maxTotalTokens` above 1,000,000 down to 1,000,000, and treats a non-positive value as 64000. `VERIFIED` — `pkg/agent/context_window.go:230` (`clampMaxTotalTokens`)
+26. A too-large `read_artifact` error outlines the artifact up to three object levels deep (at most 8 keys per object and 400 characters), with the token size of large strings. `VERIFIED` — `pkg/agent/read_artifact.go:210`
 ## Invariants
 - The system prompt is always the first message when trimming returns. `VERIFIED` — `pkg/agent/context_window.go:195`
 - A retained tail never begins with an orphan `tool` message. `VERIFIED` — `pkg/agent/context_window.go:171`
@@ -83,8 +86,10 @@ The limits arrive through the run request only. `VERIFIED` — `pkg/plugin/plugi
 | One tool result is huge | the result is stored as an artifact; the model sees a bounded preview and an id | `pkg/agent/artifact.go:186` |
 | The result is too large for one artifact (over 16 MiB) | no artifact; the bounded preview plus a truncation notice | `pkg/agent/artifact.go:77` |
 | Context still over budget after the window is assembled | oldest messages are dropped, one notice is added | `pkg/agent/context_window.go:151` |
-| `read_artifact` names an unknown artifact | a tool error naming the missing id | `pkg/agent/read_artifact.go:59` |
-| `read_artifact` output would exceed its cap | the output is cut at 4000 tokens with a notice | `pkg/agent/read_artifact.go:20` |
+| `read_artifact` names an unknown artifact | a tool error naming the missing id | `pkg/agent/read_artifact.go:49` |
+| `read_artifact` output would exceed its cap | the output is cut at 4000 tokens with a notice | `pkg/agent/read_artifact.go:145` |
+| `read_artifact` jq program is invalid, fails, or times out before any output | a tool error with the jq error text | `pkg/agent/read_artifact.go:94` |
+| `read_artifact` jq program fails after some output | the output is kept, with an error notice | `pkg/agent/read_artifact.go:145` |
 ## Data and Persistence
 | Store | Key or table | TTL | Fallback | Evidence |
 |---|---|---|---|---|
@@ -110,10 +115,11 @@ The limits arrive through the run request only. `VERIFIED` — `pkg/plugin/plugi
 - `pkg/agent/artifact.go:77` — `ArtifactStore.Put`
 - `pkg/agent/artifact.go:167` — `ingestToolResult`
 - `pkg/agent/artifact.go:196` — `previewArtifact`
-- `pkg/agent/read_artifact.go:59` — `executeReadArtifact`
+- `pkg/agent/read_artifact.go:49` — `executeReadArtifact`
+- `pkg/agent/read_artifact.go:210` — `artifactShapeHint`
 - `pkg/agent/context_window_test.go` — `TestBuildContextWindow`, `TestTrimMessagesToTokenLimit_DropsOldMessages`, `TestTrimMessagesToTokenLimit_TruncationNoticeIsIdempotent`, `TestEstimateTokens`, `TestContextLimitsWithDefaults`
 - `pkg/agent/artifact_test.go` — `TestArtifactStorePutGetPurge`, `TestArtifactStorePurgesOldestFirst`, `TestArtifactStoreRejectsOversizedArtifact`, `TestLargeToolResultBecomesArtifact`, `TestErrorResultsAreNotArtifacts`, `TestReadArtifactResultsAreNotReingested`, `TestObjectEnvelopePreviewsItsLargestArray`
-- `pkg/agent/read_artifact_test.go` — `TestReadArtifactSubset`, `TestReadArtifactTooLarge`
+- `pkg/agent/read_artifact_test.go` — `TestReadArtifactPaths`, `TestReadArtifactFullJQ`, `TestReadArtifactJQBounds`, `TestReadArtifactTooLarge`, `TestReadArtifact_TooLargeOutlinesNestedFields`, `TestArtifactShapeHintBounds`
 ## Known Gaps
 - The prompt-token saving from artifacts is estimated (30–50%) and has not been measured on a fixed prompt set.
 - Preview heuristics (largest top-level array) are best effort; an envelope whose rows sit deeper than one level still previews as one line.
