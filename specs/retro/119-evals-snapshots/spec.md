@@ -22,9 +22,9 @@ Snapshot prefetch gives the agent exact identifiers before its first query.
 
 | Capability | Admin | Editor | Viewer | Evidence |
 |---|---|---|---|---|
-| List evals (`GET /api/agent/evals`) | yes | yes | yes | `pkg/plugin/plugin.go:1822` (no role check) |
-| Run evals (`POST /api/agent/evals/run`) | yes | yes | no (403) | `pkg/plugin/plugin.go:1835` |
-| Receive snapshot prefetch on a run | yes | yes | yes | `pkg/plugin/plugin.go:961` |
+| List evals (`GET /api/agent/evals`) | yes | yes | yes | `pkg/plugin/plugin.go:1851` (no role check) |
+| Run evals (`POST /api/agent/evals/run`) | yes | yes | no (403) | `pkg/plugin/plugin.go:1864` |
+| Receive snapshot prefetch on a run | yes | yes | yes | `pkg/plugin/plugin.go:972` |
 | Configure the scan interval | yes | no | no | `pkg/plugin/plugin.go:111` (jsonData, Admin AppConfig) |
 
 ## Contract
@@ -33,19 +33,19 @@ Snapshot prefetch gives the agent exact identifiers before its first query.
 
 | Method | Path | Handler | Evidence |
 |---|---|---|---|
-| GET | `/api/agent/evals` | `handleAgentEvals` | `pkg/plugin/plugin.go:590` |
-| POST | `/api/agent/evals/run` | `handleAgentEvalRun` | `pkg/plugin/plugin.go:591` |
+| GET | `/api/agent/evals` | `handleAgentEvals` | `pkg/plugin/plugin.go:601` |
+| POST | `/api/agent/evals/run` | `handleAgentEvalRun` | `pkg/plugin/plugin.go:602` |
 
 ### SSE events
 
-None. Evals read stored run traces; runs stream on `/api/agent/runs/`. `VERIFIED` — `pkg/plugin/plugin.go:1871`
+None. Evals read stored run traces; runs stream on `/api/agent/runs/`. `VERIFIED` — `pkg/plugin/plugin.go:1900`
 
 ### Configuration keys
 
 | Key | Location | Default | Evidence |
 |---|---|---|---|
 | `agentEvalCaptureEnabled` | plugin jsonData | `false` | `pkg/plugin/plugin.go:131` |
-| `graphitiScanInterval` | plugin jsonData | `off` | `pkg/plugin/scout.go:303` |
+| `graphitiScanInterval` | plugin jsonData | `off` | `pkg/plugin/scout.go:320` |
 | `graphitiEpisodeTTLDays` | plugin jsonData | 30 | `pkg/plugin/config.go:72` |
 
 ### MCP tool names
@@ -68,21 +68,21 @@ Tags: `VERIFIED` (code pointer or test), `ASSUMED` (untested), `GAP` (missing).
 6. RCA quality averages evidence coverage, report completeness, and status. `VERIFIED` — `pkg/plugin/agent_eval.go:62`
 7. Hallucination risk is 100 minus the average of coverage and completeness, floored at 80 for a report with zero evidence. `VERIFIED` — `pkg/plugin/agent_eval.go:63`
 8. Overall averages the five sub-scores and clamps to 0-100. `VERIFIED` — `pkg/plugin/agent_eval.go:67`
-9. GET returns `{enabled: false, evals: []}` when capture is disabled. `VERIFIED` — `pkg/plugin/plugin.go:1806`
+9. GET returns `{enabled: false, evals: []}` when capture is disabled. `VERIFIED` — `pkg/plugin/plugin.go:1835`
 10. GET returns only the caller's runs in the caller's org, newest first. `VERIFIED` — `pkg/plugin/runstore.go:247`
-11. The GET limit defaults to 20 and clamps to 100. `VERIFIED` — `pkg/plugin/plugin.go:2355`
-12. POST returns 404 when capture is disabled. `VERIFIED` — `pkg/plugin/plugin.go:1835`
-13. POST rejects a Viewer with 403 and accepts Admin or Editor. `VERIFIED` — `pkg/plugin/plugin.go:1835`
-14. POST with `runId` scores one run after an ownership check. `VERIFIED` — `pkg/plugin/plugin.go:1854`
-15. POST without `runId` scores up to `limit` of the caller's recent runs. `VERIFIED` — `pkg/plugin/plugin.go:1859`
-16. POST returns `{status: "completed", results: [...]}`. `VERIFIED` — `pkg/plugin/plugin.go:1946`
+11. The GET limit defaults to 20 and clamps to 100. `VERIFIED` — `pkg/plugin/plugin.go:2395`
+12. POST returns 404 when capture is disabled. `VERIFIED` — `pkg/plugin/plugin.go:1864`
+13. POST rejects a Viewer with 403 and accepts Admin or Editor. `VERIFIED` — `pkg/plugin/plugin.go:1864`
+14. POST with `runId` scores one run after an ownership check. `VERIFIED` — `pkg/plugin/plugin.go:1883`
+15. POST without `runId` scores up to `limit` of the caller's recent runs. `VERIFIED` — `pkg/plugin/plugin.go:1888`
+16. POST returns `{status: "completed", results: [...]}`. `VERIFIED` — `pkg/plugin/plugin.go:1975`
 17. Scores are computed per request and never persisted; there is no eval store. `VERIFIED` — `pkg/plugin/agent_eval.go:36`
-18. Scout skips a scavenge until org ID, Grafana URL, and Graphiti tools are known. `VERIFIED` — `pkg/plugin/scout.go:152`
+18. Scout skips a scavenge until org ID, Grafana URL, and Graphiti tools are known. `VERIFIED` — `pkg/plugin/scout.go:158`
 19. Scan intervals are 5m, 15m, 30m, 1h, 3h, 12h, 24h; anything else disables discovery. `VERIFIED` — test `TestParseScanInterval`
-20. The discovery loop starts only for a valid interval; retention always starts. `VERIFIED` — `pkg/plugin/plugin.go:447`
-21. Each scavenge scopes its discovery message to the scan interval. `VERIFIED` — `pkg/plugin/scout.go:274`
-22. A scavenge ingests `scout_synthesis` only when the run ends with `done`. `VERIFIED` — `pkg/plugin/scout.go:213`
-23. Retention builds communities, then prunes episodes older than the TTL. `VERIFIED` — `pkg/plugin/scout.go:252`
+20. The discovery loop starts only for a valid interval; retention always starts. `VERIFIED` — `pkg/plugin/plugin.go:457`
+21. Each scavenge scopes its discovery message to the scan interval. `VERIFIED` — `pkg/plugin/scout.go:291`
+22. A scavenge ingests `scout_synthesis` only when the run ends with `done`. `VERIFIED` — `pkg/plugin/scout.go:230`
+23. Retention builds communities, then prunes episodes older than the TTL. `VERIFIED` — `pkg/plugin/scout.go:269`
 24. The datasource snapshot is synchronous with a 2-second budget and fails open to a warning string. `VERIFIED` — `pkg/plugin/datasource_snapshot.go:98`
 25. A datasource snapshot caches 5 minutes; the fail-open text caches 30 seconds. `VERIFIED` — test `TestDatasourceCache_FailOpenTTL`
 26. The datasource snapshot renders at most 40 entries and evicts the oldest org beyond 256. `VERIFIED` — test `TestDatasourceCache_EvictsOldestOverMax`
@@ -90,25 +90,25 @@ Tags: `VERIFIED` (code pointer or test), `ASSUMED` (untested), `GAP` (missing).
 28. Metric namespaces cache for one hour, fetch up to 5,000 names per datasource, and render 40 prefixes. `VERIFIED` — `pkg/plugin/metric_namespace_snapshot.go:19`
 29. The alert-rule snapshot has a 5-second budget, 90-second hit TTL, and 30-second miss TTL. `VERIFIED` — `pkg/plugin/alert_rule_snapshot.go:37`
 30. The alert-rule snapshot renders at most 3 rules from at most 8 datasources. `VERIFIED` — `pkg/plugin/alert_rule_snapshot.go:49`
-31. The alert-rule prefetch runs only when the alert name is extractable from the message. `VERIFIED` — `pkg/plugin/plugin.go:1047`
+31. The alert-rule prefetch runs only when the alert name is extractable from the message. `VERIFIED` — `pkg/plugin/plugin.go:1064`
 32. Every snapshot fails open: an empty result renders no prompt block and the run continues. `VERIFIED` — `pkg/plugin/alert_rule_snapshot.go:29`
 
 ## Invariants
 
 - An eval never mutates a run. `VERIFIED` — `pkg/plugin/agent_eval.go:36`
-- A run is visible only to its owner in its own org. `VERIFIED` — `pkg/plugin/plugin.go:1354`
+- A run is visible only to its owner in its own org. `VERIFIED` — `pkg/plugin/plugin.go:1383`
 - No prefetch can fail a run. `VERIFIED` — `pkg/plugin/datasource_snapshot.go:96`
 
 ## Failure Modes
 
 | Condition | User-visible result | Evidence |
 |---|---|---|
-| Capture disabled | GET `enabled: false`; POST 404 | `pkg/plugin/plugin.go:1834` |
-| Viewer calls eval run | HTTP 403 `Access denied` | `pkg/plugin/plugin.go:1835` |
-| Run not owned | HTTP 403 `Access denied` | `pkg/plugin/plugin.go:1349` |
-| Run list fails | HTTP 500 `Failed to list agent evals` | `pkg/plugin/plugin.go:1855` |
+| Capture disabled | GET `enabled: false`; POST 404 | `pkg/plugin/plugin.go:1863` |
+| Viewer calls eval run | HTTP 403 `Access denied` | `pkg/plugin/plugin.go:1864` |
+| Run not owned | HTTP 403 `Access denied` | `pkg/plugin/plugin.go:1378` |
+| Run list fails | HTTP 500 `Failed to list agent evals` | `pkg/plugin/plugin.go:1884` |
 | `list_datasources` times out | Fail-open warning block in prompt | `pkg/plugin/datasource_snapshot.go:95` |
-| Scavenge fails | Run skipped; warning logged | `pkg/plugin/scout.go:214` |
+| Scavenge fails | Run skipped; warning logged | `pkg/plugin/scout.go:231` |
 
 ## Data and Persistence
 
@@ -124,7 +124,7 @@ Tags: `VERIFIED` (code pointer or test), `ASSUMED` (untested), `GAP` (missing).
 | Signal | Name | Where | Evidence |
 |---|---|---|---|
 | Log | `datasourceSnapshot: timeout calling list_datasources` | plugin backend log | `pkg/plugin/datasource_snapshot.go:95` |
-| Log | `Scout scavenge completed` | plugin backend log | `pkg/plugin/scout.go:229` |
+| Log | `Scout scavenge completed` | plugin backend log | `pkg/plugin/scout.go:246` |
 | Span / metric | none | — | `GAP` — no eval score, prefetch latency, or scout counter |
 
 ## Evidence Index

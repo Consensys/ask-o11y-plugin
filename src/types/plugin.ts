@@ -78,7 +78,21 @@ export type AppPluginSettings = {
   approvalPolicy?: string;
   maxParallelToolCalls?: number;
   agentEvalCaptureEnabled?: boolean;
+
+  /** Templated body fields added to every LLM request. Mirrors plugin.LLMRequestField. */
+  llmRequestFields?: LLMRequestField[];
 };
+
+/**
+ * One admin-defined LLM request body field. `name` is a top-level field
+ * (`user`) or one nesting level (`metadata.key`); `template` is a Go
+ * text/template with Sprig functions. The salt lives in secureJsonData under
+ * `llmRequestFieldsSalt`.
+ */
+export interface LLMRequestField {
+  name: string;
+  template: string;
+}
 
 /**
  * Keyless workflow entry exchanged with the admin routes. The org is stamped

@@ -34,6 +34,7 @@ type Scout struct {
 	mcpProxy  *mcp.Proxy
 	logger    log.Logger
 	settings  PluginSettings
+	llmFields *llmRequestFields
 
 	// Lazily set from inbound HTTP requests.
 	orgID      int64
@@ -41,6 +42,9 @@ type Scout struct {
 	saToken    string
 	cfgMu      sync.RWMutex
 }
+
+// scoutLLMLogin is the .UserLogin that llmRequestFields templates see for scheduled scout runs.
+const scoutLLMLogin = "scout"
 
 // NewScout creates a Scout. Call SetGrafanaConfig and SetOrgID before the first Scavenge.
 func NewScout(
@@ -50,6 +54,7 @@ func NewScout(
 	logger log.Logger,
 	interval time.Duration,
 	settings PluginSettings,
+	llmFields *llmRequestFields,
 ) *Scout {
 	ctx, cancel := context.WithCancel(ctx)
 	return &Scout{
@@ -60,6 +65,7 @@ func NewScout(
 		mcpProxy:  mcpProxy,
 		logger:    logger,
 		settings:  settings,
+		llmFields: llmFields,
 	}
 }
 
@@ -184,6 +190,16 @@ func (s *Scout) Scavenge() {
 		}
 	}
 
+	extraFields, err := s.llmFields.Render(llmIdentity{
+		UserLogin: scoutLLMLogin,
+		OrgID:     fmt.Sprintf("%d", orgID),
+		OrgName:   fmt.Sprintf("Org%d", orgID),
+	})
+	if err != nil {
+		s.logger.Error("Scout: skipping scavenge, llmRequestFields are misconfigured", "error", err)
+		return
+	}
+
 	loopReq := agent.LoopRequest{
 		Messages:           []agent.Message{{Role: "user", Content: s.discoveryMessage()}},
 		SystemPrompt:       GraphitiDiscoverySystemPrompt,
@@ -192,6 +208,7 @@ func (s *Scout) Scavenge() {
 		ContextLimits:      contextLimitsFromSettings(s.settings),
 		MaxIterations:      GraphitiDiscoveryMaxIter,
 		Model:              agentModelLarge,
+		LLMRequestFields:   extraFields,
 		GrafanaURL:         grafanaURL,
 		AuthToken:          saToken,
 		OrgID:              fmt.Sprintf("%d", orgID),

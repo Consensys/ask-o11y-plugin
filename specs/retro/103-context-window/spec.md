@@ -25,17 +25,17 @@ No role sees different context rules. The limits are plugin-wide. `VERIFIED` —
 ### HTTP endpoints
 | Method | Path | Handler | Evidence |
 |---|---|---|---|
-| POST | `/api/agent/run` | `handleAgentRun` (passes the limits into the loop) | `pkg/plugin/plugin.go:1217` |
-The limits arrive through the run request only. `VERIFIED` — `pkg/plugin/plugin.go:1217`
+| POST | `/api/agent/run` | `handleAgentRun` (passes the limits into the loop) | `pkg/plugin/plugin.go:1245` |
+The limits arrive through the run request only. `VERIFIED` — `pkg/plugin/plugin.go:1245`
 ### SSE events
 | Event | Payload fields | Evidence |
 |---|---|---|
-| none | storing an artifact and dropping history are silent; the tool result itself carries the artifact id | `pkg/agent/loop.go:688` |
+| none | storing an artifact and dropping history are silent; the tool result itself carries the artifact id | `pkg/agent/loop.go:691` |
 ### Configuration keys
 | Key | Location | Default | Evidence |
 |---|---|---|---|
 | `maxTotalTokens` | plugin jsonData | 64000 | `pkg/plugin/plugin.go:101` |
-| `recentMessageCount` | plugin jsonData | 10 | `pkg/plugin/plugin.go:292` |
+| `recentMessageCount` | plugin jsonData | 10 | `pkg/plugin/plugin.go:302` |
 | artifact threshold | constant | 4000 tokens | `pkg/agent/artifact.go:27` |
 | artifact preview | constant | 2000 tokens | `pkg/agent/artifact.go:32` |
 | `read_artifact` cap | constant | 4000 tokens | `pkg/agent/read_artifact.go:20` |
@@ -47,10 +47,10 @@ The limits arrive through the run request only. `VERIFIED` — `pkg/plugin/plugi
 | any MCP tool whose result is at or above the artifact threshold | n/a — the result is stored and previewed | `pkg/agent/artifact.go:167` |
 ## Behaviour Rules
 1. The window is the system prompt and the last `recentMessageCount` messages. `VERIFIED` — `pkg/agent/context_window.go:115`
-2. The recent count falls back to 10 in settings, and to 15 inside `BuildContextWindow`. `VERIFIED` — `pkg/plugin/plugin.go:292`, `pkg/agent/context_window.go:16`
+2. The recent count falls back to 10 in settings, and to 15 inside `BuildContextWindow`. `VERIFIED` — `pkg/plugin/plugin.go:302`, `pkg/agent/context_window.go:16`
 3. No conversation summary is prepended; the window holds only the system prompt and the recent messages. `VERIFIED` — `pkg/agent/context_window.go:115`
 4. Empty assistant messages with no tool calls are dropped. `VERIFIED` — `pkg/agent/context_window.go:134`
-5. Trimming runs on every iteration before the LLM call. `VERIFIED` — `pkg/agent/loop.go:314`
+5. Trimming runs on every iteration before the LLM call. `VERIFIED` — `pkg/agent/loop.go:316`
 6. Trimming triggers only when the estimate exceeds the prompt budget. `VERIFIED` — `pkg/agent/context_window.go:151`
 7. The estimate counts message content, tool-call arguments, tool-call ids, and tool definitions. `VERIFIED` — `pkg/agent/context_window.go:97`
 8. The estimate uses 4 characters per token for prose and 2.5 for structured content. `VERIFIED` — `pkg/agent/context_window.go:68`
@@ -64,7 +64,7 @@ The limits arrive through the run request only. `VERIFIED` — `pkg/plugin/plugi
 16. `read_artifact` returns at most 4000 tokens by default. `VERIFIED` — `pkg/agent/read_artifact.go:20`
 17. `read_artifact` accepts a small documented jq subset (`.`, `.field`, `.[N]`, `.[N:M]`, `.[]`, `|`), parsed locally with no new dependency. `VERIFIED` — `pkg/agent/read_artifact.go:34`
 18. The artifact store is run-scoped, budgets 64 MiB, rejects a single artifact over 16 MiB, and purges oldest-first. `VERIFIED` — `pkg/agent/artifact.go:63`, `pkg/agent/artifact.go:130`
-19. The store is created once per run, beside the tool runtime. `VERIFIED` — `pkg/agent/loop.go:194`
+19. The store is created once per run, beside the tool runtime. `VERIFIED` — `pkg/agent/loop.go:196`
 20. When the estimate still exceeds the budget, the oldest non-system messages are dropped until it fits. `VERIFIED` — `pkg/agent/context_window.go:151`
 21. The retained tail never begins on an orphan `tool` message. `VERIFIED` — `pkg/agent/context_window.go:171`
 22. A dropped-history run gets one truncation notice after the system prompt. `VERIFIED` — `pkg/agent/context_window.go:195`
@@ -75,7 +75,7 @@ The limits arrive through the run request only. `VERIFIED` — `pkg/plugin/plugi
 - The system prompt is always the first message when trimming returns. `VERIFIED` — `pkg/agent/context_window.go:195`
 - A retained tail never begins with an orphan `tool` message. `VERIFIED` — `pkg/agent/context_window.go:171`
 - Trimming is idempotent across iterations. `VERIFIED` — `pkg/agent/context_window.go:207`
-- Error text from a transport failure is never paraphrased. `VERIFIED` — `pkg/agent/loop.go:250`
+- Error text from a transport failure is never paraphrased. `VERIFIED` — `pkg/agent/loop.go:252`
 - An artifact keeps its id for the life of the run, and the preview cites it. `VERIFIED` — `pkg/agent/artifact.go:186`
 ## Failure Modes
 | Condition | User-visible result | Evidence |
@@ -88,14 +88,14 @@ The limits arrive through the run request only. `VERIFIED` — `pkg/plugin/plugi
 ## Data and Persistence
 | Store | Key or table | TTL | Fallback | Evidence |
 |---|---|---|---|---|
-| Message history | in-memory slice per run | run lifetime | none | `pkg/agent/loop.go:183` |
+| Message history | in-memory slice per run | run lifetime | none | `pkg/agent/loop.go:185` |
 | Artifact store | in-memory `aN` map per run | run lifetime | none | `pkg/agent/artifact.go:63` |
 | Artifact budget | 64 MiB, purged oldest-first | run lifetime | none | `pkg/agent/artifact.go:130` |
-| Token usage | `usageByModel` | run lifetime | effective model | `pkg/plugin/plugin.go:1327` |
+| Token usage | `usageByModel` | run lifetime | effective model | `pkg/plugin/plugin.go:1356` |
 ## Observability
 | Signal | Name | Where | Evidence |
 |---|---|---|---|
-| Log field | `iteration`, `messageCount`, `toolCount` | plugin logger, debug | `pkg/agent/loop.go:319` |
+| Log field | `iteration`, `messageCount`, `toolCount` | plugin logger, debug | `pkg/agent/loop.go:321` |
 | Log field | artifact store overflow, with tool and bytes | plugin logger, debug | `pkg/agent/artifact.go:170` |
 | Metric | `asko11y_agent_user_tokens_total`, label `model` | Prometheus scrape | `pkg/plugin/metrics.go:19` |
 | Metric | none for artifact reads or preview tokens | — | `GAP` |

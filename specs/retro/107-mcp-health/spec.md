@@ -22,7 +22,7 @@ a response time, and the server tool list. The AppConfig UI reads that state fro
 
 | Capability | Admin | Editor | Viewer | Evidence |
 |---|---|---|---|---|
-| Read `/api/mcp/servers` | yes | yes | yes | `pkg/plugin/plugin.go:887` |
+| Read `/api/mcp/servers` | yes | yes | yes | `pkg/plugin/plugin.go:898` |
 | Change the poll interval | no | no | no — compile-time constant | `pkg/plugin/config.go:40` |
 | Trigger a health probe | no | no | no — internal only | `pkg/mcp/health.go:141` |
 
@@ -34,15 +34,15 @@ The route has no role check. Any authenticated caller sees every server's status
 
 | Method | Path | Handler | Evidence |
 |---|---|---|---|
-| GET | `/api/mcp/servers` | `handleMCPServers` | `pkg/plugin/plugin.go:887` |
+| GET | `/api/mcp/servers` | `handleMCPServers` | `pkg/plugin/plugin.go:898` |
 
-Response body: `{servers, systemHealth, oauth}`. `pkg/plugin/plugin.go:847`
+Response body: `{servers, systemHealth, oauth}`. `pkg/plugin/plugin.go:858`
 
 ### SSE events
 
 | Event | Payload fields | Evidence |
 |---|---|---|
-| none | health state is pulled, never pushed | `pkg/plugin/plugin.go:887` |
+| none | health state is pulled, never pushed | `pkg/plugin/plugin.go:898` |
 
 ### Configuration keys
 
@@ -59,7 +59,7 @@ Response body: `{servers, systemHealth, oauth}`. `pkg/plugin/plugin.go:847`
 
 ## Behaviour Rules
 
-1. The monitor starts at plugin init with a 30s interval. `VERIFIED` — `pkg/plugin/plugin.go:322`
+1. The monitor starts at plugin init with a 30s interval. `VERIFIED` — `pkg/plugin/plugin.go:332`
 2. `Start` runs one check immediately, before the first tick. `VERIFIED` — `pkg/mcp/health.go:80`
 3. Each tick checks every registered client. `VERIFIED` — `pkg/mcp/health.go:85`
 4. Servers are checked sequentially inside one tick. `VERIFIED` — `pkg/mcp/health.go:132`
@@ -74,12 +74,12 @@ Response body: `{servers, systemHealth, oauth}`. `pkg/plugin/plugin.go:847`
 13. A successful probe resets `consecutiveFailures`, clears `lastError`, and stores `tools` and `toolCount`. `VERIFIED` — `pkg/mcp/health.go:222`
 14. A successful probe slower than 2000ms reports `degraded`. A faster one reports `healthy`. `VERIFIED` — `pkg/mcp/health.go:227`
 15. `successRate` is the share of successful checks across all checks since startup, not a fixed value. `VERIFIED` — `pkg/mcp/health.go:239`
-16. Health reaches the UI as `servers[]` of `ServerHealth`. `VERIFIED` — `pkg/plugin/plugin.go:908`
+16. Health reaches the UI as `servers[]` of `ServerHealth`. `VERIFIED` — `pkg/plugin/plugin.go:919`
 17. `ServerHealth` carries `serverId`, `name`, `url`, `type`, `status`, `lastCheck`, `responseTime`, `successRate`, `errorCount`, `consecutiveFailures`, `lastError`, `tools`, `toolCount`. `VERIFIED` — `pkg/mcp/health.go:22`
 18. `systemHealth` reports `overallStatus` plus per-status counts and `total`. `VERIFIED` — `pkg/mcp/health.go:267`
 19. `overallStatus` is `unhealthy` if any server is `unhealthy` or `disconnected`. `VERIFIED` — `pkg/mcp/health.go:295`
 20. `overallStatus` is `degraded` if any server is `degraded` and none is unhealthy. `VERIFIED` — `pkg/mcp/health.go:297`
-21. `/api/mcp/servers` first registers and probes the built-in MCP when `useBuiltInMCP` is set. `VERIFIED` — `pkg/plugin/plugin.go:837`
+21. `/api/mcp/servers` first registers and probes the built-in MCP when `useBuiltInMCP` is set. `VERIFIED` — `pkg/plugin/plugin.go:848`
 22. That immediate probe retries up to 3 times, 150ms apart, until `toolCount > 0`. `VERIFIED` — `pkg/mcp/health.go:148`
 23. Unhealthy servers stay in the tool list. The list path never reads health state. `VERIFIED` — `pkg/mcp/proxy.go:137`
 24. `GetAllHealth` copies values, so a caller cannot mutate the stored state. `VERIFIED` — `pkg/mcp/health.go:259`

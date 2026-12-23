@@ -18,6 +18,33 @@ export const TOOL_SEARCH_MODES = [
   { label: 'Off', value: 'off', description: 'Always send every tool definition' },
 ];
 
+/** LLM request field limits. Mirror pkg/plugin/llm_request_fields.go. */
+export const MAX_LLM_REQUEST_FIELDS = 8;
+export const LLM_REQUEST_FIELD_NAME_PATTERN = /^[a-z_][a-z0-9_]{0,63}(\.[A-Za-z0-9_-]{1,64})?$/;
+export const RESERVED_LLM_REQUEST_FIELDS = [
+  'model',
+  'messages',
+  'tools',
+  'stream',
+  'stream_options',
+  'max_completion_tokens',
+  'reasoning_effort',
+];
+export const LLM_REQUEST_FIELDS_SALT_KEY = 'llmRequestFieldsSalt';
+export const LLM_REQUEST_FIELD_VARIABLES = [
+  '.UserLogin',
+  '.UserEmail',
+  '.UserName',
+  '.UserRole',
+  '.UserID',
+  '.OrgID',
+  '.OrgName',
+  '.RunID',
+  '.SessionID',
+  '.Workflow',
+  '.Salt',
+];
+
 /** Server types offered in the MCP server form. */
 export const MCP_TYPE_OPTIONS: Array<{ label: string; value: NonNullable<MCPServerConfig['type']> }> = [
   { label: 'OpenAPI', value: 'openapi' },

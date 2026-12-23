@@ -73,6 +73,8 @@ type LoopRequest struct {
 	ConversationType   string
 	// ReasoningEffort is forwarded to the provider as reasoning_effort.
 	ReasoningEffort string
+	// LLMRequestFields are extra body fields sent with every LLM call of the run.
+	LLMRequestFields map[string]any
 
 	// ContextLimits carries the admin-configurable context-window knobs (trim
 	// caps, eviction threshold, eviction summarization on/off). Zero value
@@ -357,6 +359,7 @@ func (a *AgentLoop) Run(ctx context.Context, req LoopRequest, eventCh chan<- SSE
 			Tools:               openAITools,
 			MaxCompletionTokens: callBudget,
 			ReasoningEffort:     req.ReasoningEffort,
+			ExtraFields:         req.LLMRequestFields,
 		}
 		resp, effectiveModel, err := a.chatCompletionWithFallback(ctx, llmReq, req)
 		if err != nil {
